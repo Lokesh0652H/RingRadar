@@ -5,7 +5,7 @@
 | 0 | Foundations | PASSED | 2027-01-01 | `phase-0-passed` |
 | 1 | Real data acquired and verified | PASSED | 2027-01-01 | `phase-1-passed` |
 | 2 | Bank partition, temporal split, features | PASSED | 2027-01-01 | `phase-2-passed` |
-| 3 | Single-bank baseline | NOT_STARTED | - | - |
+| 3 | Single-bank baseline | PASSED | 2027-01-01 | `phase-3-passed` |
 | 4 | Federated learning (FedAvg/FedProx) over real services | NOT_STARTED | - | - |
 | 5 | Boundary Embedding Exchange + differential privacy | NOT_STARTED | - | - |
 | 6 | Benchmark, ablations and privacy-leakage attacks | NOT_STARTED | - | - |
@@ -90,3 +90,34 @@
   - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 22 source files`
   - `test`: `pytest tests` -> `11 passed in 13.85s` (token determinism & bank separation, shard isolation, strict temporal split, feature-window truncation equivalence, train-only scaler, label-leak & import-graph guard, real shard checks)
   - Stub scan: 0 matches outside `tests/`
+
+---
+
+## Phase 3: Single-bank baseline
+
+### Plan
+1. Implement `ml/models/gnn.py` with a switchable 2-layer GraphSAGE / GAT node classifier (`RingRadarGNN`).
+2. Implement `ml/eval/metrics.py` with AUC-ROC, PR-AUC, precision at 5/10/20% recall, precision@k, validation-tuned F1 threshold, and 1,000-resample bootstrap 95% CIs.
+3. Implement `ml/models/train_local.py` with weighted BCE loss, early stopping on validation PR-AUC, per-bank training, and pooled test evaluation saved to `artifacts/runs/local_<seed>/metrics.json`.
+4. Add unit tests in `tests/test_phase3_local.py` verifying metric agreement with `sklearn` on a hand-computed case and determinism.
+5. Run 3 seeds (`42`, `43`, `44`), verify reproducibility to 4 decimal places, run shuffled-label leak sanity check (AUC ≈ 0.5), run `lint` + `test`, commit, tag `phase-3-passed`, and push.
+
+### Result
+- **Status:** PASSED (2027-01-01)
+- **Files created:** `ml/models/gnn.py`, `ml/eval/metrics.py`, `ml/models/train_local.py`, `tests/test_phase3_local.py`.
+- **Pooled test results across 3 seeds + shuffled-label sanity check:**
+
+| Run | AUC-ROC | PR-AUC | P@10% Recall | F1 (val-tuned thr) |
+|---|---|---|---|---|
+| `local_42` | 0.7582 | 0.0374 | 0.0851 | 0.0240 |
+| `local_43` | 0.6282 | 0.0194 | 0.0468 | 0.0230 |
+| `local_44` | 0.7802 | 0.0424 | 0.1022 | 0.0379 |
+| **Mean ± Std** | **0.7222 ± 0.0671** | **0.0331 ± 0.0099** | **0.0780 ± 0.0232** | **0.0283 ± 0.0068** |
+| `local_shuffled_42` | 0.5121 | 0.0070 | 0.0097 | 0.0124 |
+
+- **Gate 3 output:**
+  - Reproducibility (`local_42` vs `local_42_repro`): `Max diff: 0.0`
+  - Every bank's loss decreased and beat the base-rate dummy PR-AUC on validation (`bank_0`: 0.1412 vs 0.0131; `bank_1`: 0.0410 vs 0.0092; `bank_2`: 0.0861 vs 0.0147; `bank_3`: 0.0431 vs 0.0064 for seed 42).
+  - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 25 source files`
+  - `test`: `pytest tests` -> `14 passed in 12.59s`
+  - Stub scan: 0 stubs (only `beats_dummy_val_pr_auc` metric comparison label)
