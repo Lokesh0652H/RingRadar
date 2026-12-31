@@ -60,10 +60,80 @@ def task_test() -> int:
     return run([get_python(), "-m", "pytest", "tests"])
 
 
+def task_dev() -> int:
+    """Launch K bank services and the coordinator as separate processes."""
+    import json
+    import time
+
+    import httpx
+
+    from ml.config import load_config
+
+    cfg = load_config()
+    py = get_python()
+    num_banks = cfg.partition.num_banks
+    coord_port = int(os.getenv("COORDINATOR_PORT", "8001"))
+    bank_base_port = int(os.getenv("BANK_BASE_PORT", "8101"))
+
+    procs: list[subprocess.Popen[bytes]] = []
+    bank_urls: dict[str, str] = {}
+
+    try:
+        for i in range(num_banks):
+            bid = f"bank_{i}"
+            port = bank_base_port + i
+            bank_urls[bid] = f"http://127.0.0.1:{port}"
+            env = os.environ.copy()
+            env["RINGRADAR_BANK_ID"] = bid
+            env["RINGRADAR_BANK_SHARD_DIR"] = str(ROOT / cfg.dataset.processed_dir / bid)
+            p = subprocess.Popen(
+                [py, "-m", "uvicorn", "services.bank.app:app", "--host", "127.0.0.1", "--port", str(port)],
+                cwd=ROOT,
+                env=env,
+            )
+            procs.append(p)
+
+        coord_env = os.environ.copy()
+        coord_env["RINGRADAR_BANK_URLS"] = json.dumps(bank_urls)
+        p_coord = subprocess.Popen(
+            [py, "-m", "uvicorn", "services.coordinator.app:app", "--host", "127.0.0.1", "--port", str(coord_port)],
+            cwd=ROOT,
+            env=coord_env,
+        )
+        procs.append(p_coord)
+
+        coord_url = f"http://127.0.0.1:{coord_port}/health"
+        for _ in range(30):
+            try:
+                r = httpx.get(coord_url, timeout=2.0)
+                if r.status_code == 200 and r.json().get("status") == "ok":
+                    print(f"RingRadar stack ready at http://127.0.0.1:{coord_port}", flush=True)
+                    break
+            except Exception:
+                pass
+            time.sleep(1.0)
+
+        while all(p.poll() is None for p in procs):
+            time.sleep(1.0)
+        return 1
+    except KeyboardInterrupt:
+        print("Shutting down RingRadar services...", flush=True)
+        return 0
+    finally:
+        for p in procs:
+            if p.poll() is None:
+                p.terminate()
+        for p in procs:
+            try:
+                p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+
+
 def main() -> int:
     """CLI entrypoint."""
     if len(sys.argv) < 2:
-        print("Usage: python scripts/run_task.py <setup|lint|test|data|benchmark>")
+        print("Usage: python scripts/run_task.py <setup|lint|test|data|dev|benchmark>")
         return 2
 
     target = sys.argv[1]
@@ -72,6 +142,7 @@ def main() -> int:
         "lint": task_lint,
         "test": task_test,
         "data": lambda: run([get_python(), "scripts/download_data.py"]),
+        "dev": task_dev,
         "benchmark": lambda: run([get_python(), "-m", "ml.eval.benchmark"]),
     }
     fn = dispatch.get(target)

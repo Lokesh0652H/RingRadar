@@ -6,7 +6,7 @@
 | 1 | Real data acquired and verified | PASSED | 2027-01-01 | `phase-1-passed` |
 | 2 | Bank partition, temporal split, features | PASSED | 2027-01-01 | `phase-2-passed` |
 | 3 | Single-bank baseline | PASSED | 2027-01-01 | `phase-3-passed` |
-| 4 | Federated learning (FedAvg/FedProx) over real services | NOT_STARTED | - | - |
+| 4 | Federated learning (FedAvg/FedProx) over real services | PASSED | 2027-01-01 | `phase-4-passed` |
 | 5 | Boundary Embedding Exchange + differential privacy | NOT_STARTED | - | - |
 | 6 | Benchmark, ablations and privacy-leakage attacks | NOT_STARTED | - | - |
 | 7 | Live detection engine and ring assembly | NOT_STARTED | - | - |
@@ -121,3 +121,34 @@
   - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 25 source files`
   - `test`: `pytest tests` -> `14 passed in 12.59s`
   - Stub scan: 0 stubs (only `beats_dummy_val_pr_auc` metric comparison label)
+
+---
+
+## Phase 4: Federated learning (FedAvg/FedProx) over real services
+
+### Plan
+1. Implement `ml/federated/fedavg.py` with sample-weighted FedAvg aggregation, FedProx proximal loss helper, and base64-encoded PyTorch state_dict serialization for HTTP transport.
+2. Implement `services/bank/app.py` (FastAPI + per-bank SQLite, isolated to `data/processed/<bank_id>/`) with `/health`, `/train_round`, and `/evaluate_test`.
+3. Implement `services/coordinator/store.py` (SQLite run & round-metrics store) and `services/coordinator/app.py` (FastAPI) orchestrating HTTP rounds across bank services with SSE streaming and graceful handling of bank failure/timeout.
+4. Update `scripts/run_task.py` with `dev` target launching coordinator + K bank processes.
+5. Add Gate 4 tests (FedAvg weighting math, coordinator payload isolation proof, mid-run bank kill handling) and run 10-round FedAvg for 3 seeds (`42`, `43`, `44`) over real HTTP services, then commit, tag, and push.
+
+### Result
+- **Status:** PASSED (2027-01-01)
+- **Files created:** `ml/federated/fedavg.py`, `services/bank/app.py`, `services/coordinator/store.py`, `services/coordinator/app.py`, `scripts/run_fedavg_suite.py`, `tests/test_phase4_federated.py`, and `dev` target in `scripts/run_task.py`.
+- **Pooled test results across 3 seeds (10 HTTP rounds across 4 bank processes + coordinator):**
+
+| Run | Round 1 -> 10 Val PR-AUC | Test AUC-ROC | Test PR-AUC | P@10% Recall | F1 |
+|---|---|---|---|---|---|
+| `fedavg_42` | 0.0076 -> 0.0168 | 0.7657 | 0.0197 | 0.0244 | 0.0402 |
+| `fedavg_43` | 0.0086 -> 0.0131 | 0.7822 | 0.0159 | 0.0217 | 0.0413 |
+| `fedavg_44` | 0.0074 -> 0.0149 | 0.7696 | 0.0179 | 0.0252 | 0.0397 |
+| **Mean ± Std** | - | **0.7725 ± 0.0070** | **0.0178 ± 0.0016** | **0.0238 ± 0.0015** | **0.0404 ± 0.0007** |
+
+- **Gate 4 output:**
+  - `GET /health` with 4 bank processes + coordinator: `status: "ok"`, all 4 banks alive (`2,639`, `2,194`, `2,172`, `508,083` nodes).
+  - Isolation proof: `test_bank_payload_isolation_and_schema` verified `/train_round` returns only `{"bank_id", "num_samples", "train_loss", "val_pr_auc", "val_auc_roc", "weights_b64"}`.
+  - Mid-run bank failure: `test_unreachable_bank_fails_gracefully_no_hang` verified `status == "FAILED"` with clear error, no hang.
+  - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 29 source files`
+  - `test`: `pytest tests` -> `18 passed in 14.29s`
+  - Stub scan: 0 stubs outside `tests/`
