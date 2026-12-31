@@ -6,21 +6,31 @@ export function Select({
   value,
   onChange,
   options,
+  darkSurface = false,
   className = "",
 }: {
   label?: string;
   value: string;
   onChange: (val: string) => void;
   options: Array<{ value: string; label: string }>;
+  darkSurface?: boolean;
   className?: string;
 }) {
   return (
-    <label className={`inline-flex flex-col gap-1 text-[12px] font-semibold text-[var(--ink-2)] ${className}`}>
+    <label
+      className={`inline-flex flex-col gap-1 text-[12px] font-semibold ${
+        darkSurface ? "text-[var(--stage-ink-2)]" : "text-[var(--ink-2)]"
+      } ${className}`}
+    >
       {label && <span>{label}</span>}
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="rounded-xl border border-[var(--line-strong)] bg-[var(--card)] px-3 py-2 text-[13px] font-medium text-[var(--ink)] focus:outline-none"
+        className={`rounded-xl border px-3 py-2 text-[13px] font-medium focus:outline-none ${
+          darkSurface
+            ? "border-[var(--stage-line)] bg-[var(--stage-bg)] text-[var(--stage-ink)]"
+            : "border-[var(--line-strong)] bg-[var(--card)] text-[var(--ink)]"
+        }`}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -39,6 +49,7 @@ export function Slider({
   max,
   step,
   format = (v) => String(v),
+  darkSurface = false,
   onChange,
 }: {
   label: string;
@@ -47,13 +58,20 @@ export function Slider({
   max: number;
   step: number;
   format?: (v: number) => string;
+  darkSurface?: boolean;
   onChange: (v: number) => void;
 }) {
   return (
-    <label className="flex flex-col gap-1.5 text-[12px] font-semibold text-[var(--ink-2)]">
+    <label
+      className={`flex flex-col gap-1.5 text-[12px] font-semibold ${
+        darkSurface ? "text-[var(--stage-ink-2)]" : "text-[var(--ink-2)]"
+      }`}
+    >
       <div className="flex items-center justify-between">
         <span>{label}</span>
-        <span className="font-mono text-[12px] text-[var(--ink)]">{format(value)}</span>
+        <span className={`font-mono text-[12px] ${darkSurface ? "text-[var(--stage-ink)]" : "text-[var(--ink)]"}`}>
+          {format(value)}
+        </span>
       </div>
       <input
         type="range"
@@ -72,11 +90,13 @@ export function Toggle({
   label,
   checked,
   onChange,
+  darkSurface = false,
   title,
 }: {
   label: string;
   checked: boolean;
   onChange: (val: boolean) => void;
+  darkSurface?: boolean;
   title?: string;
 }) {
   return (
@@ -86,7 +106,9 @@ export function Toggle({
       aria-checked={checked}
       title={title}
       onClick={() => onChange(!checked)}
-      className="inline-flex items-center gap-2.5 text-[13px] font-medium text-[var(--ink)]"
+      className={`inline-flex items-center gap-2.5 text-[13px] font-medium ${
+        darkSurface ? "text-[var(--stage-ink)]" : "text-[var(--ink)]"
+      }`}
     >
       <span
         className={`relative inline-flex h-5 w-9 items-center rounded-full transition ${

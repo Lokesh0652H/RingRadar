@@ -23,8 +23,6 @@ def check_ui_tokens(strict_all: bool = False) -> list[str]:
         "DataPage.tsx",
         "OverviewPage.tsx",
         "PrivacyPage.tsx",
-        "RadarPage.tsx",
-        "RingCasePage.tsx",
         "SettingsPage.tsx",
         "TrainingPage.tsx",
         "StateBox.tsx",

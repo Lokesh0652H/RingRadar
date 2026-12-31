@@ -360,3 +360,21 @@
   1. Initial 5,000-edge per-frame `ctx.stroke()` loop ran at 6.9 FPS in software Chromium; added offscreen static layer caching + batched edge paths by bank, raising 1,000-node / 5,000-edge performance to **60.0 FPS**.
   2. Added `autoFit` zoom scaling (`min(w, h) / 760`) so all 4 bank territory blobs fit cleanly inside the Stage without vertical clipping.
 - **Gate UI-3:** `scripts/check_ui_tokens.py` PASSED, `npm run build` PASSED, `scripts/test_ui3_stage.mjs` measured **60.0 FPS** (`>= 30 FPS`), 0 console errors.
+
+---
+
+## UI-4: Live Radar + Investigator Case
+
+### Plan
+1. Redesign `frontend/src/pages/RadarPage.tsx` with the greeting header (`Cross-bank radar` / `Follow the money across every bank at once.`), full-bleed dark `Stage`, floating glass controls (Start/Stop, segmented speed, threshold slider, local-only toggle, run selector), collapsible Alert Feed, and bottom telemetry strip (p50/p95/p99 latency, events/sec, federated vs local-only ring delta).
+2. Redesign `frontend/src/pages/RingCasePage.tsx` with the hybrid layout: summary header card (huge amount at risk, severity pill, bank chips, Freeze / PDF / JSON actions), left 7-col dark `Stage` with `Play hops` + bank-fragmentation tabs, right 5-col chronological Hop Timeline, expandable Flagged Accounts with `ScoreBar`, reason codes, signed attribution bars, and audit-logged Reveal, plus the multi-bank Freeze Modal.
+3. Capture Playwright screenshots in light and dark themes at 1440×900, 1920×1080, and 1280×720, critique, refine, commit, tag `ui-4-passed`, and push.
+
+### Result (UI-4)
+- **Status:** PASSED (2027-01-01)
+- **Files updated:** `frontend/src/pages/{RadarPage,RingCasePage}.tsx`, `frontend/src/components/ui/Controls.tsx`, `scripts/check_ui_tokens.py`, `scripts/capture_ui4.mjs`.
+- **Critique & fixes:**
+  1. `Toggle` and `Select` inside the dark Stage glass panel used `--ink` / `--card`, making labels invisible in light mode; added `darkSurface` prop using `--stage-ink` / `--stage-bg`.
+  2. Bottom-right telemetry overlapped bottom-left Stage controls at 1440px; moved telemetry into a dedicated strip below the Stage.
+  3. Verified `Why flagged` expanded Behavioural Reason Codes (`RAPID_PASS_THROUGH`, `HIGH_CROSS_BANK_RATIO`, etc.) and Top Feature Attributions in `case_light_1440x900.png`.
+- **Gate UI-4:** `scripts/check_ui_tokens.py` PASSED, `npm run build` PASSED, `scripts/capture_ui4.mjs` PASSED (0 console errors).
