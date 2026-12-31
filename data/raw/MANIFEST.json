@@ -1,0 +1,22 @@
+{
+  "dataset": "HI-Small",
+  "source": "local",
+  "verified_at_utc": "2026-12-31T20:29:09.730190+00:00",
+  "files": {
+    "HI-Small_Trans.csv": {
+      "size_bytes": 475664283,
+      "sha256": "b19d39f515523373f991b689c07e11e7b0b95c17a2c27a87d91584ae16c5b040",
+      "line_count": 5078346
+    },
+    "HI-Small_accounts.csv": {
+      "size_bytes": 34053187,
+      "sha256": "786808526e33cfc441212dd6fccda7edfc24172149bed59c6ef59b186836b014",
+      "line_count": 518582
+    },
+    "HI-Small_Patterns.txt": {
+      "size_bytes": 323844,
+      "sha256": "2c546b5ce6009e73851f0139af053cf845f08bf92f3bc82fe1eb937dec2ef39b",
+      "line_count": 4319
+    }
+  }
+}

@@ -10,3 +10,7 @@ This file records design and implementation decisions made during the build wher
 ## D0.2: Package Layout & Python Version
 - **Context:** Master prompt specifies Python 3.11, PyTorch, PyTorch Geometric, FastAPI, Uvicorn, SQLAlchemy, WebSockets, Pydantic v2.
 - **Decision:** Use `pyproject.toml` with `ml` and `services` as top-level importable packages (`packages = ["ml", "services"]`), pinned dependency versions, and strict `ruff` + `mypy` configuration.
+
+## D1.1: Raw CSV Duplicate Column Name & Hugging Face Mirror Fallback
+- **Context:** On the host without Kaggle credentials, `scripts/download_data.py` fell back to the public Hugging Face mirror `OsamaMIT/IBM-AML-HI`. In the raw `HI-Small_Trans.csv` file, the receiver account column header is literally `Account` (same as sender `Account`), which `pandas.read_csv` automatically disambiguates as `Account.1`.
+- **Decision:** Accept both the raw header (`...,To Bank,Account,...`) and pandas-disambiguated header (`...,To Bank,Account.1,...`) in `verify_trans_header`, while `ml/data/load.py` validates the pandas column list with `Account.1`.

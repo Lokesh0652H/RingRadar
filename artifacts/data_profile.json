@@ -1,0 +1,38 @@
+{
+  "dataset": "HI-Small",
+  "row_count": 5078345,
+  "unique_accounts": 515088,
+  "unique_banks": 30528,
+  "time_min": "2022-09-01 00:00:00",
+  "time_max": "2022-09-18 16:18:00",
+  "illicit_count": 5177,
+  "illicit_ratio": 0.0010194266045335635,
+  "cross_bank_count": 4387090,
+  "cross_bank_share": 0.8638818355192489,
+  "currencies": [
+    "Australian Dollar",
+    "Bitcoin",
+    "Brazil Real",
+    "Canadian Dollar",
+    "Euro",
+    "Mexican Peso",
+    "Ruble",
+    "Rupee",
+    "Saudi Riyal",
+    "Shekel",
+    "Swiss Franc",
+    "UK Pound",
+    "US Dollar",
+    "Yen",
+    "Yuan"
+  ],
+  "payment_formats": {
+    "Cheque": 1864331,
+    "Credit Card": 1323324,
+    "ACH": 600797,
+    "Cash": 490891,
+    "Reinvestment": 481056,
+    "Wire": 171855,
+    "Bitcoin": 146091
+  }
+}
