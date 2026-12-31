@@ -1,0 +1,40 @@
+seed: 42
+log_level: INFO
+
+dataset:
+  name: HI-Small
+  raw_dir: data/raw
+  processed_dir: data/processed
+  transactions_file: HI-Small_Trans.csv
+  accounts_file: HI-Small_accounts.csv
+  patterns_file: HI-Small_Patterns.txt
+
+partition:
+  num_banks: 4
+  include_residual_bank: true
+
+split:
+  train_ratio: 0.60
+  val_ratio: 0.20
+  test_ratio: 0.20
+
+features:
+  include_upi_style: true
+
+training:
+  model_type: graphsage
+  hidden_dim: 64
+  embed_dim: 16
+  rounds: 20
+  local_epochs: 3
+  lr: 0.005
+  fedprox_mu: 0.01
+  clip_norm: 1.0
+  epsilon: 4.0
+  delta: 1.0e-5
+
+detection:
+  score_threshold: 0.5
+  ring_window_seconds: 3600
+  min_ring_banks: 2
+  min_ring_accounts: 3
