@@ -102,7 +102,17 @@ def task_dev() -> int:
         )
         procs.append(p_coord)
 
-        coord_url = f"http://127.0.0.1:{coord_port}/health"
+        gw_port = int(os.getenv("GATEWAY_PORT", "8000"))
+        gw_env = os.environ.copy()
+        gw_env["RINGRADAR_COORDINATOR_URL"] = f"http://127.0.0.1:{coord_port}"
+        p_gw = subprocess.Popen(
+            [py, "-m", "uvicorn", "services.gateway.app:app", "--host", "127.0.0.1", "--port", str(gw_port)],
+            cwd=ROOT,
+            env=gw_env,
+        )
+        procs.append(p_gw)
+
+        coord_url = f"http://127.0.0.1:{gw_port}/health"
         for _ in range(30):
             try:
                 r = httpx.get(coord_url, timeout=2.0)

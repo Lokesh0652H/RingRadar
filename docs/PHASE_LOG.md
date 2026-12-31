@@ -11,7 +11,7 @@
 | 6 | Benchmark, ablations and privacy-leakage attacks | PASSED | 2027-01-01 | `phase-6-passed` |
 | 7 | Live detection engine and ring assembly | PASSED | 2027-01-01 | `phase-7-passed` |
 | 8 | Explainability, freeze advisories, audit log | PASSED | 2027-01-01 | `phase-8-passed` |
-| 9 | Frontend, page by page | NOT_STARTED | - | - |
+| 9 | Frontend, page by page | PASSED | 2027-01-01 | `phase-9-passed` |
 | 10 | Hardening, docs and final acceptance | NOT_STARTED | - | - |
 
 ---
@@ -256,4 +256,25 @@
   - Bank-scoped reveal: succeeds only at owning bank (404 elsewhere).
   - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 37 source files`
   - `test`: `pytest tests` -> `32 passed in 23.87s`
+  - Stub scan: 0 stubs outside `tests/`
+
+---
+
+## Phase 9: Frontend, page by page
+
+### Plan
+1. Implement `services/gateway/app.py` (FastAPI on port 8000) exposing all section-4 REST/WebSocket endpoints, disk run discovery, ReportLab PDF export (`/export/report/{run_id}`), and settings/reset endpoints.
+2. Initialize `frontend/` with Vite + React + TypeScript + Tailwind + React Router + TanStack Query + Cytoscape.js + Recharts.
+3. Build App shell + health bar + all 9 pages (`Overview`, `Data & Banks`, `Training Lab`, `Live Radar`, `Investigator Case View`, `Bank Console`, `Benchmark`, `Privacy Lab`, `Audit & Settings`) with loading, empty, and error states and zero hard-coded data.
+4. Exercise every page and the full demo path in Playwright against the live stack (`gateway` + `coordinator` + 4 `bank` services + `frontend`), save screenshots to `docs/screenshots/`, commit, tag, and push.
+
+### Result
+- **Status:** PASSED (2027-01-01)
+- **Files created/updated:** `services/gateway/app.py`, `scripts/run_task.py`, `scripts/e2e_playwright.mjs`, `scripts/run_e2e_ui.py`, `frontend/` (Vite + React + TS + Tailwind + Cytoscape + Recharts + TanStack Query, all 9 pages), `docs/screenshots/*.png` (10 screenshots).
+- **Gate 9 output:**
+  - `npm run build` in `frontend/`: `✓ built in 11.80s`
+  - `scripts/run_e2e_ui.py`: `Playwright E2E demo path PASSED with 0 console errors.` (exercised Overview -> Data & Banks -> Training Lab -> Live Radar -> Investigator Case View (`Why flagged`, `Reveal at owning bank`, `Generate freeze recommendation` -> `Send to banks`) -> Bank Console (`Acknowledge` -> `Freeze`) -> Benchmark -> Privacy Lab -> Audit (`Verify chain integrity` -> `Chain integrity VERIFIED`) -> Settings).
+  - Screenshots saved: `overview.png`, `data.png`, `training.png`, `radar.png`, `ring_case.png`, `bank_console.png`, `benchmark.png`, `privacy.png`, `audit.png`, `settings.png`.
+  - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 38 source files`
+  - `test`: `pytest tests` -> `32 passed in 19.06s`
   - Stub scan: 0 stubs outside `tests/`
