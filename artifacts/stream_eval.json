@@ -1,0 +1,59 @@
+{
+  "events_replayed": 10000,
+  "federated": {
+    "state": {
+      "status": "COMPLETED",
+      "run_id": "bee_eps8_42",
+      "speed": "max",
+      "threshold": 0.35,
+      "local_only": false,
+      "events_processed": 10000,
+      "alerts_count": 355,
+      "events_per_sec": 45.45992879865088,
+      "latency_ms": {
+        "p50": 20.418150001205504,
+        "p95": 25.962259955122132,
+        "p99": 32.19609897758349
+      }
+    },
+    "rings_count": 24,
+    "ring_recall": {
+      "total_patterns": 52,
+      "matched_patterns": 1,
+      "ring_recall": 0.019230769230769232,
+      "matches": [
+        {
+          "pattern_id": "pat_145",
+          "typology": "STACK",
+          "ring_id": "ring_adcf12c6f1",
+          "overlap_accounts": 1,
+          "overlap_ratio": 0.0417
+        }
+      ]
+    }
+  },
+  "local_only": {
+    "state": {
+      "status": "COMPLETED",
+      "run_id": "local_42",
+      "speed": "max",
+      "threshold": 0.35,
+      "local_only": true,
+      "events_processed": 10000,
+      "alerts_count": 4,
+      "events_per_sec": 43.48232663724651,
+      "latency_ms": {
+        "p50": 21.45670002209954,
+        "p95": 30.505315028131,
+        "p99": 46.61357797216629
+      }
+    },
+    "rings_count": 2,
+    "ring_recall": {
+      "total_patterns": 52,
+      "matched_patterns": 0,
+      "ring_recall": 0.0,
+      "matches": []
+    }
+  }
+}

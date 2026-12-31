@@ -48,6 +48,53 @@ class RoundMetricRow(Base):
     per_bank_json: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class RingRow(Base):
+    """Persistent record of an assembled cross-bank ring candidate."""
+
+    __tablename__ = "rings"
+
+    ring_id: Mapped[str] = mapped_column(String, primary_key=True)
+    ring_score: Mapped[float] = mapped_column(Float, nullable=False)
+    num_accounts: Mapped[int] = mapped_column(Integer, nullable=False)
+    num_banks: Mapped[int] = mapped_column(Integer, nullable=False)
+    amount_at_risk: Mapped[float] = mapped_column(Float, nullable=False)
+    data_json: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at: Mapped[str] = mapped_column(String, nullable=False)
+
+
+class AlertRow(Base):
+    """Persistent record of a live alert event."""
+
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ring_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    banks_json: Mapped[str] = mapped_column(Text, nullable=False)
+    num_accounts: Mapped[int] = mapped_column(Integer, nullable=False)
+    amount_at_risk: Mapped[float] = mapped_column(Float, nullable=False)
+    ring_score: Mapped[float] = mapped_column(Float, nullable=False)
+    latency_ms: Mapped[float] = mapped_column(Float, nullable=False)
+    timestamp_sec: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[str] = mapped_column(String, nullable=False)
+
+
+class StreamStateRow(Base):
+    """Singleton row persisting stream replay state across restarts."""
+
+    __tablename__ = "stream_state"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    status: Mapped[str] = mapped_column(String, nullable=False)
+    run_id: Mapped[str] = mapped_column(String, nullable=False)
+    speed: Mapped[str] = mapped_column(String, nullable=False)
+    threshold: Mapped[float] = mapped_column(Float, nullable=False)
+    local_only: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    events_processed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    alerts_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    latency_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    updated_at: Mapped[str] = mapped_column(String, nullable=False)
+
+
 class CoordinatorStore:
     """Thread-safe SQLite store for coordinator runs."""
 
@@ -170,6 +217,148 @@ class CoordinatorStore:
                 for rm in rounds
             ],
         }
+
+    def upsert_ring(self, ring_dict: dict[str, Any]) -> None:
+        now = datetime.now(UTC).isoformat()
+        with self.SessionLocal() as db:
+            rid = str(ring_dict["ring_id"])
+            row = db.get(RingRow, rid)
+            if row is None:
+                db.add(
+                    RingRow(
+                        ring_id=rid,
+                        ring_score=float(ring_dict["ring_score"]),
+                        num_accounts=int(ring_dict["num_accounts"]),
+                        num_banks=int(ring_dict["num_banks"]),
+                        amount_at_risk=float(ring_dict["amount_at_risk"]),
+                        data_json=json.dumps(ring_dict),
+                        updated_at=now,
+                    )
+                )
+            else:
+                row.ring_score = float(ring_dict["ring_score"])
+                row.num_accounts = int(ring_dict["num_accounts"])
+                row.num_banks = int(ring_dict["num_banks"])
+                row.amount_at_risk = float(ring_dict["amount_at_risk"])
+                row.data_json = json.dumps(ring_dict)
+                row.updated_at = now
+            db.commit()
+
+    def add_alert(self, alert: dict[str, Any]) -> None:
+        now = datetime.now(UTC).isoformat()
+        with self.SessionLocal() as db:
+            db.add(
+                AlertRow(
+                    ring_id=str(alert["ring_id"]),
+                    banks_json=json.dumps(alert["banks"]),
+                    num_accounts=int(alert["num_accounts"]),
+                    amount_at_risk=float(alert["amount_at_risk"]),
+                    ring_score=float(alert["ring_score"]),
+                    latency_ms=float(alert["latency_ms"]),
+                    timestamp_sec=int(alert["timestamp_sec"]),
+                    created_at=now,
+                )
+            )
+            db.commit()
+
+    def list_rings(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self.SessionLocal() as db:
+            rows = db.execute(
+                select(RingRow).order_by(RingRow.ring_score.desc()).limit(limit)
+            ).scalars().all()
+            return [json.loads(r.data_json) for r in rows]
+
+    def get_ring(self, ring_id: str) -> dict[str, Any] | None:
+        with self.SessionLocal() as db:
+            row = db.get(RingRow, ring_id)
+            if row is None:
+                return None
+            res: dict[str, Any] = json.loads(row.data_json)
+            return res
+
+    def list_alerts(self, limit: int = 200) -> list[dict[str, Any]]:
+        with self.SessionLocal() as db:
+            rows = db.execute(
+                select(AlertRow).order_by(AlertRow.id.desc()).limit(limit)
+            ).scalars().all()
+            return [
+                {
+                    "id": r.id,
+                    "ring_id": r.ring_id,
+                    "banks": json.loads(r.banks_json),
+                    "num_accounts": r.num_accounts,
+                    "amount_at_risk": r.amount_at_risk,
+                    "ring_score": r.ring_score,
+                    "latency_ms": r.latency_ms,
+                    "timestamp_sec": r.timestamp_sec,
+                    "created_at": r.created_at,
+                }
+                for r in rows
+            ]
+
+    def save_stream_state(self, state_dict: dict[str, Any]) -> None:
+        now = datetime.now(UTC).isoformat()
+        with self.SessionLocal() as db:
+            row = db.get(StreamStateRow, 1)
+            lat_json = json.dumps(state_dict.get("latency_ms", {}))
+            if row is None:
+                db.add(
+                    StreamStateRow(
+                        id=1,
+                        status=str(state_dict["status"]),
+                        run_id=str(state_dict["run_id"]),
+                        speed=str(state_dict["speed"]),
+                        threshold=float(state_dict["threshold"]),
+                        local_only=1 if state_dict.get("local_only") else 0,
+                        events_processed=int(state_dict.get("events_processed", 0)),
+                        alerts_count=int(state_dict.get("alerts_count", 0)),
+                        latency_json=lat_json,
+                        updated_at=now,
+                    )
+                )
+            else:
+                row.status = str(state_dict["status"])
+                row.run_id = str(state_dict["run_id"])
+                row.speed = str(state_dict["speed"])
+                row.threshold = float(state_dict["threshold"])
+                row.local_only = 1 if state_dict.get("local_only") else 0
+                row.events_processed = int(state_dict.get("events_processed", 0))
+                row.alerts_count = int(state_dict.get("alerts_count", 0))
+                row.latency_json = lat_json
+                row.updated_at = now
+            db.commit()
+
+    def clear_stream_data(self) -> None:
+        """Clear rings and alerts before a fresh replay."""
+        with self.SessionLocal() as db:
+            db.query(AlertRow).delete()
+            db.query(RingRow).delete()
+            db.commit()
+
+    def get_stream_state(self) -> dict[str, Any]:
+        with self.SessionLocal() as db:
+            row = db.get(StreamStateRow, 1)
+            if row is None:
+                return {
+                    "status": "IDLE",
+                    "run_id": "",
+                    "speed": "max",
+                    "threshold": 0.5,
+                    "local_only": False,
+                    "events_processed": 0,
+                    "alerts_count": 0,
+                    "latency_ms": {"p50": 0.0, "p95": 0.0, "p99": 0.0},
+                }
+            return {
+                "status": row.status,
+                "run_id": row.run_id,
+                "speed": row.speed,
+                "threshold": row.threshold,
+                "local_only": bool(row.local_only),
+                "events_processed": row.events_processed,
+                "alerts_count": row.alerts_count,
+                "latency_ms": json.loads(row.latency_json),
+            }
 
 
 def get_session_status(db: Session, run_id: str) -> str | None:

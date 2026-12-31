@@ -80,6 +80,23 @@ class TrainRoundResponse(BaseModel):
     weights_b64: str
 
 
+class ScoreEventRequest(BaseModel):
+    """Incremental single-event scoring request for live stream detection."""
+
+    run_id: str = "bee_eps8_42"
+    model_type: str = "graphsage"
+    hidden_dim: int = 64
+    embed_dim: int = 16
+    account_token: str
+    is_sender: bool = True
+    is_cross_bank: bool = False
+    amount_norm: float = 0.0
+    remote_embedding: list[float] | None = None
+    return_embedding: bool = False
+    clip_norm: float = 1.0
+    noise_multiplier: float = 0.0
+
+
 class EvaluateRequest(BaseModel):
     """Payload to evaluate a global model on this bank's validation/test splits."""
 
@@ -273,6 +290,96 @@ def create_bank_app(bank_id: str | None = None, shard_dir: Path | None = None) -
             val_auc_roc=float(val_m["auc_roc"]),
             weights_b64=state_dict_to_b64(model.state_dict()),
         )
+
+    def _get_live_context(req: ScoreEventRequest) -> dict[str, Any]:
+        ctx_key = f"live:{req.run_id}"
+        if ctx_key not in state:
+            te = _load_split("test")
+            tok_map = {str(t): i for i, t in enumerate(getattr(te, "tokens", []))}
+            model = RingRadarGNN(
+                in_dim=int(te.x.size(1)),
+                hidden_dim=req.hidden_dim,
+                embed_dim=req.embed_dim,
+                model_type=req.model_type,
+            )
+            # Load model weights from artifacts/runs/<run_id>/global_model.pt or <bank_id>_model.pt
+            runs_dir = ROOT_DIR / "artifacts" / "runs" / req.run_id
+            ckpt = runs_dir / "global_model.pt"
+            if not ckpt.exists():
+                ckpt = runs_dir / f"{resolved_bank_id}_model.pt"
+            if ckpt.exists():
+                model.load_state_dict(torch.load(ckpt, map_location="cpu", weights_only=True), strict=False)
+            model.eval()
+
+            # Build adjacency list for O(1) 1-hop ego-subgraph extraction
+            ei = te.edge_index
+            n_nodes = int(te.num_nodes or te.x.size(0))
+            adj_in: list[list[int]] = [[] for _ in range(n_nodes)]
+            src_list = ei[0].tolist()
+            dst_list = ei[1].tolist()
+            for s_idx, d_idx in zip(src_list, dst_list, strict=False):
+                adj_in[d_idx].append(s_idx)
+
+            state[ctx_key] = {
+                "x": te.x.clone(),
+                "adj_in": adj_in,
+                "tok_map": tok_map,
+                "model": model,
+            }
+        ctx: dict[str, Any] = state[ctx_key]
+        return ctx
+
+    @app.post("/score_event")
+    def score_event(req: ScoreEventRequest) -> dict[str, Any]:
+        ctx = _get_live_context(req)
+        tok_map: dict[str, int] = ctx["tok_map"]
+        node_idx = tok_map.get(req.account_token)
+        if node_idx is None:
+            return {"bank_id": resolved_bank_id, "score": 0.0, "boundary_embedding": None}
+
+        x_mat: torch.Tensor = ctx["x"]
+        # Incremental local feature update (degree nudge on live event)
+        if req.is_sender:
+            x_mat[node_idx, 1] += 0.05  # out_degree
+        else:
+            x_mat[node_idx, 0] += 0.05  # in_degree
+        x_mat[node_idx, 2] += 0.05  # total_degree
+
+        # 1-hop ego-subgraph for fast <2ms inference
+        neighbors = ctx["adj_in"][node_idx][:32]
+        sub_nodes = [node_idx, *neighbors]
+        local_pos = {g_id: l_id for l_id, g_id in enumerate(sub_nodes)}
+        sub_x = x_mat[sub_nodes]
+        if neighbors:
+            src_l = [local_pos[nb] for nb in neighbors]
+            dst_l = [0] * len(neighbors)
+            sub_ei = torch.tensor([src_l, dst_l], dtype=torch.long)
+        else:
+            sub_ei = torch.zeros((2, 0), dtype=torch.long)
+
+        model: RingRadarGNN = ctx["model"]
+        rem_msg: torch.Tensor | None = None
+        if req.remote_embedding is not None and len(req.remote_embedding) == req.embed_dim:
+            rem_msg = torch.zeros((len(sub_nodes), req.embed_dim), dtype=torch.float32)
+            rem_msg[0] = torch.tensor(req.remote_embedding, dtype=torch.float32)
+
+        with torch.no_grad():
+            h1 = model.encode_layer1(sub_x, sub_ei)
+            logits = model(sub_x, sub_ei, remote_msg=rem_msg)
+            score = float(torch.sigmoid(logits[0]).item())
+            emb_out: list[float] | None = None
+            if req.return_embedding:
+                z = model.project_boundary(h1[0:1])
+                z_dp = clip_and_noise_embeddings(
+                    z, clip_norm=req.clip_norm, noise_multiplier=req.noise_multiplier
+                )
+                emb_out = [float(v) for v in z_dp[0].tolist()]
+
+        return {
+            "bank_id": resolved_bank_id,
+            "score": score,
+            "boundary_embedding": emb_out,
+        }
 
     @app.post("/evaluate")
     def evaluate(req: EvaluateRequest) -> dict[str, Any]:

@@ -9,7 +9,7 @@
 | 4 | Federated learning (FedAvg/FedProx) over real services | PASSED | 2027-01-01 | `phase-4-passed` |
 | 5 | Boundary Embedding Exchange + differential privacy | PASSED | 2027-01-01 | `phase-5-passed` |
 | 6 | Benchmark, ablations and privacy-leakage attacks | PASSED | 2027-01-01 | `phase-6-passed` |
-| 7 | Live detection engine and ring assembly | NOT_STARTED | - | - |
+| 7 | Live detection engine and ring assembly | PASSED | 2027-01-01 | `phase-7-passed` |
 | 8 | Explainability, freeze advisories, audit log | NOT_STARTED | - | - |
 | 9 | Frontend, page by page | NOT_STARTED | - | - |
 | 10 | Hardening, docs and final acceptance | NOT_STARTED | - | - |
@@ -205,4 +205,32 @@
   - Privacy leakage attacks: `bee_nodp_42` leakage=`0.4130` (inv R²=`0.6851`, attr acc=`0.7292`); `bee_eps8_42` leakage=`0.0340` (inv R²=`-0.0849`, attr acc=`0.4875` vs baseline `0.5083`).
   - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 32 source files`
   - `test`: `pytest tests` -> `25 passed in 17.12s`
+  - Stub scan: 0 stubs outside `tests/`
+
+---
+
+## Phase 7: Live detection engine and ring assembly
+
+### Plan
+1. Implement `services/stream/ring_assembler.py` maintaining the pseudonymous cross-bank alert graph, time-windowed weakly connected components, and ring scoring (`>= 2` banks, `>= 3` accounts).
+2. Implement `ml/eval/ring_recall.py` (evaluation-only) to parse `HI-Small_Patterns.txt` and compute ring-level recall and ground-truth pattern overlap.
+3. Add incremental `/score_event` endpoint to `services/bank/app.py` (updating local node state in <5 ms) and `services/stream/replay.py` replaying the held-out test period in strict timestamp order with per-event latency (p50/p95/p99) and SQLite persistence.
+4. Wire `/stream/{start,stop,speed,state}`, `/alerts`, `/rings`, `/rings/{id}`, and `/ws/alerts` in `services/coordinator/app.py`.
+5. Run Gate 7 tests (timestamp ordering, toy-graph ring assembly, real replay raising >=1 cross-bank ring overlapping a ground-truth pattern, local vs federated ring recall, latency p95 < 1s), commit, tag, and push.
+
+### Result
+- **Status:** PASSED (2027-01-01)
+- **Files created/updated:** `services/stream/ring_assembler.py`, `services/stream/replay.py`, `ml/eval/ring_recall.py`, `services/bank/app.py` (`/score_event`), `services/coordinator/{app.py,store.py}`, `scripts/run_live_replay_eval.py`, `tests/test_phase7_stream.py`, `artifacts/stream_eval.json`.
+- **Live replay evaluation (10,000 test-period events at threshold 0.35, `max` speed):**
+
+| Mode | Events/sec | Alerts | Cross-Bank Rings | Ring Recall | Latency p50 / p95 / p99 (ms) |
+|---|---|---|---|---|---|
+| `local_only` (`local_42`) | 43.48 | 4 | 2 | 0.0000 (0/52) | 21.46 / 30.51 / 46.61 |
+| `federated` (`bee_eps8_42`) | 45.46 | 355 | 24 | 0.0192 (1/52, `pat_145` STACK) | 20.42 / 25.96 / 32.20 |
+
+- **Gate 7 output:**
+  - `p95` latency = `25.96 ms` (well below 1,000 ms target).
+  - Timestamp ordering, toy-graph ring assembly, and SQLite restart persistence verified.
+  - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 35 source files`
+  - `test`: `pytest tests` -> `28 passed in 21.36s`
   - Stub scan: 0 stubs outside `tests/`

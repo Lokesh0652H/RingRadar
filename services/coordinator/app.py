@@ -14,7 +14,7 @@ from typing import Any
 import httpx
 import numpy as np
 import torch
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -32,6 +32,25 @@ from ml.models.gnn import RingRadarGNN
 from ml.privacy.dp import RDPAccountant, calibrate_noise_multiplier
 from ml.seed import set_seed
 from services.coordinator.store import CoordinatorStore
+from services.stream.replay import ReplayController
+
+
+class StreamStartRequest(BaseModel):
+    """Configuration for starting live test-period replay."""
+
+    run_id: str = "bee_eps8_42"
+    speed: str = "max"
+    threshold: float = 0.45
+    local_only: bool = False
+    max_events: int = 3000
+    window_seconds: int = 14400
+
+
+class StreamSpeedRequest(BaseModel):
+    """Update replay speed or threshold live."""
+
+    speed: str | None = None
+    threshold: float | None = None
 
 
 class StartTrainingRequest(BaseModel):
@@ -84,6 +103,7 @@ def create_coordinator_app(
     resolved_runs_dir = runs_dir or (ROOT_DIR / "artifacts" / "runs")
     store = CoordinatorStore(resolved_db)
     cancelled_runs: set[str] = set()
+    replay = ReplayController(bank_urls=resolved_banks, store=store)
 
     app = FastAPI(title="RingRadar Coordinator", version="0.1.0")
 
@@ -418,6 +438,61 @@ def create_coordinator_app(
                 await asyncio.sleep(0.5)
 
         return StreamingResponse(event_gen(), media_type="text/event-stream")
+
+    @app.post("/stream/start")
+    async def stream_start(req: StreamStartRequest, background_tasks: BackgroundTasks) -> dict[str, Any]:
+        background_tasks.add_task(
+            replay.run_replay,
+            run_id=req.run_id,
+            speed=req.speed,
+            threshold=req.threshold,
+            local_only=req.local_only,
+            max_events=req.max_events,
+            window_seconds=req.window_seconds,
+        )
+        return {"status": "STARTING", "run_id": req.run_id}
+
+    @app.post("/stream/stop")
+    def stream_stop() -> dict[str, Any]:
+        replay.stop()
+        return replay.get_state()
+
+    @app.post("/stream/speed")
+    def stream_speed(req: StreamSpeedRequest) -> dict[str, Any]:
+        if req.speed is not None:
+            replay.set_speed(req.speed)
+        if req.threshold is not None:
+            replay.set_threshold(req.threshold)
+        return replay.get_state()
+
+    @app.get("/stream/state")
+    def stream_state() -> dict[str, Any]:
+        return replay.get_state()
+
+    @app.get("/alerts")
+    def get_alerts(limit: int = 200) -> list[dict[str, Any]]:
+        return store.list_alerts(limit=limit)
+
+    @app.get("/rings")
+    def get_rings(limit: int = 100) -> list[dict[str, Any]]:
+        return store.list_rings(limit=limit)
+
+    @app.get("/rings/{ring_id}")
+    def get_ring(ring_id: str) -> dict[str, Any]:
+        ring = store.get_ring(ring_id)
+        if ring is None:
+            raise HTTPException(status_code=404, detail=f"Ring not found: {ring_id}")
+        return ring
+
+    @app.websocket("/ws/alerts")
+    async def ws_alerts(websocket: WebSocket) -> None:
+        await websocket.accept()
+        replay.ws_clients.add(websocket)
+        try:
+            while True:
+                await websocket.receive_text()
+        except WebSocketDisconnect:
+            replay.ws_clients.discard(websocket)
 
     return app
 
