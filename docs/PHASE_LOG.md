@@ -321,3 +321,21 @@
   - `scripts/check_ui_tokens.py`: PASSED (0 raw hex colours or `<12px` font sizes outside `styles/`).
   - `npm run build`: `✓ built in 16.22s` (Manrope + JetBrains Mono self-hosted).
   - `scripts/capture_ui1.mjs`: 6 screenshots (`1440×900`, `1920×1080`, `1280×720` in light & dark) captured with 0 console errors.
+
+---
+
+## UI-2: Shared Component Library + Chart Theme
+
+### Plan
+1. Create `frontend/src/components/ui/` primitives (`Card`, `HeroTile`, `StatTile`, `Button`, `SegmentedControl`, `StatusPill`, `BankChip`, `ScoreBar`, `DataTable`, `Select`, `Slider`, `Toggle`, `Stepper`, `Tabs`, `Tooltip`, `Modal`, `EmptyState`, `Skeleton`, `CopyableToken`, `ProgressBar`, `HealthDot`).
+2. Create `frontend/src/components/charts/ChartTheme.tsx` with shared Recharts axes, grid, card-styled tooltip, and SVG hatched-pattern defs (`hatched-orange`, `hatched-crimson`).
+3. Update `frontend/src/pages/DesignSystemPage.tsx` (`/design`) to render every component in every state (default, loading, empty, error) and both themes.
+4. Run `scripts/check_ui_tokens.py`, `npm run build`, and Playwright screenshots on `/design` in light & dark themes, critique, commit, tag `ui-2-passed`, and push.
+
+### Result (UI-2)
+- **Status:** PASSED (2027-01-01)
+- **Files created/updated:** `frontend/src/components/ui/{Card,Button,Badges,DataTable,Controls}.tsx`, `frontend/src/components/charts/ChartTheme.tsx`, `frontend/src/pages/DesignSystemPage.tsx`.
+- **Critique & fixes:**
+  1. Recharts 2.x drops `<defs>` wrapped in a custom component; changed `ChartHatchedDefs` to `renderHatchedDefs()` returning `<defs>` directly inside `<BarChart>`, and disabled initial bar animation for deterministic rendering.
+  2. Verified `hatched-orange` vs solid `--ink` bars, `ScoreBar`, `BankChip`, `StatusPill`, `CopyableToken`, `DataTable`, and empty/loading/error states in both themes.
+- **Gate UI-2:** `scripts/check_ui_tokens.py` PASSED, `npm run build` PASSED, `scripts/capture_ui1.mjs` PASSED (0 console errors).
