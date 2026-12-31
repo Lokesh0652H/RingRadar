@@ -19,9 +19,7 @@ def check_ui_tokens(strict_all: bool = False) -> list[str]:
     legacy_pages = {
         "AuditPage.tsx",
         "BankConsolePage.tsx",
-        "BenchmarkPage.tsx",
         "DataPage.tsx",
-        "OverviewPage.tsx",
         "PrivacyPage.tsx",
         "SettingsPage.tsx",
         "TrainingPage.tsx",

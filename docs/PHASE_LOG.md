@@ -378,3 +378,20 @@
   2. Bottom-right telemetry overlapped bottom-left Stage controls at 1440px; moved telemetry into a dedicated strip below the Stage.
   3. Verified `Why flagged` expanded Behavioural Reason Codes (`RAPID_PASS_THROUGH`, `HIGH_CROSS_BANK_RATIO`, etc.) and Top Feature Attributions in `case_light_1440x900.png`.
 - **Gate UI-4:** `scripts/check_ui_tokens.py` PASSED, `npm run build` PASSED, `scripts/capture_ui4.mjs` PASSED (0 console errors).
+
+---
+
+## UI-5: Overview + Benchmark
+
+### Plan
+1. Redesign `frontend/src/pages/OverviewPage.tsx` following the 12-col bento layout: Cross-bank detection card + bank mini-cards (span 4), 2×2 Hero/Stat tile cluster (span 4), hatched-vs-solid Detection performance chart (span 4), Pipeline status stepper (span 4), Recent activity DataTable (span 8), and 280px dark Stage preview strip (span 12).
+2. Redesign `frontend/src/pages/BenchmarkPage.tsx` with the side-by-side Single-bank vs Federated PR-AUC / P@10%R hero card (with 95% CI whiskers), full DataTable with teal best-column highlights, hatched-vs-solid bar chart, and Privacy–Utility curve.
+3. Remove `OverviewPage.tsx` and `BenchmarkPage.tsx` from `legacy_pages` in `scripts/check_ui_tokens.py`, capture Playwright screenshots in light & dark themes, critique, refine, commit, tag `ui-5-passed`, and push.
+
+### Result (UI-5)
+- **Status:** PASSED (2027-01-01)
+- **Files updated:** `frontend/src/pages/{OverviewPage,BenchmarkPage}.tsx`, `scripts/check_ui_tokens.py`, `scripts/capture_ui5.mjs`.
+- **Critique & fixes:**
+  1. On `BenchmarkPage`, `inf` label on the Privacy–Utility X-axis was clipped and `PR-AUC` (0.02–0.04) was flattened by sharing a Y-axis with `AUC-ROC` (0.72–0.77); added `padding={{ left: 12, right: 16 }}` and dual Y-axes (`yAxisId="left"` / `yAxisId="right"`).
+  2. Verified Overview 12-col bento (`0.0420` HeroTile, `20.4ms` latency, `8.0` ε, `86.4%` cross-bank share, hatched-vs-solid chart, pipeline stepper, recent activity DataTable, and 280px dark Stage preview) in light & dark themes.
+- **Gate UI-5:** `scripts/check_ui_tokens.py` PASSED, `npm run build` PASSED, `scripts/capture_ui5.mjs` PASSED (0 console errors).
