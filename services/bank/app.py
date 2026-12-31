@@ -17,13 +17,37 @@ from torch_geometric.data import Data
 
 from ml.config import ROOT_DIR
 from ml.eval.metrics import compute_classification_metrics, find_best_f1_threshold
-from ml.federated.fedavg import b64_to_state_dict, state_dict_to_b64
+from ml.federated.fedavg import b64_to_state_dict, b64_to_tensor, state_dict_to_b64, tensor_to_b64
 from ml.models.gnn import RingRadarGNN
+from ml.privacy.dp import clip_and_noise_embeddings
 from ml.seed import set_seed
 
 
 class BankBase(DeclarativeBase):
     pass
+
+
+class BoundaryEmbedRequest(BaseModel):
+    """Request to compute DP-protected boundary embeddings."""
+
+    model_type: str = "graphsage"
+    hidden_dim: int = 64
+    embed_dim: int = 16
+    weights_b64: str
+    clip_norm: float = 1.0
+    noise_multiplier: float = 0.0
+    seed: int = 42
+    split: str = "train"
+
+
+class BoundaryEmbedResponse(BaseModel):
+    """Strictly allow-listed BEE payload: ONLY bank_id, tokens, and DP embeddings."""
+
+    bank_id: str
+    embed_dim: int
+    tokens: list[str]
+    needed_remote_tokens: list[str]
+    embeddings_b64: str
 
 
 class TrainRoundRequest(BaseModel):
@@ -33,11 +57,16 @@ class TrainRoundRequest(BaseModel):
     round_num: int
     model_type: str = "graphsage"
     hidden_dim: int = 64
+    embed_dim: int = 16
     lr: float = 0.005
     local_epochs: int = 3
     fedprox_mu: float = 0.01
     seed: int = 42
     global_weights_b64: str
+    remote_tokens: list[str] | None = None
+    remote_embeddings_b64: str | None = None
+    val_remote_tokens: list[str] | None = None
+    val_remote_embeddings_b64: str | None = None
 
 
 class TrainRoundResponse(BaseModel):
@@ -56,8 +85,13 @@ class EvaluateRequest(BaseModel):
 
     model_type: str = "graphsage"
     hidden_dim: int = 64
+    embed_dim: int = 16
     weights_b64: str
     threshold: float | None = None
+    val_remote_tokens: list[str] | None = None
+    val_remote_embeddings_b64: str | None = None
+    test_remote_tokens: list[str] | None = None
+    test_remote_embeddings_b64: str | None = None
 
 
 def create_bank_app(bank_id: str | None = None, shard_dir: Path | None = None) -> FastAPI:
@@ -105,6 +139,77 @@ def create_bank_app(bank_id: str | None = None, shard_dir: Path | None = None) -
             "feature_dim": feature_dim,
         }
 
+    def _build_remote_msg(
+        data: Data,
+        remote_tokens: list[str] | None,
+        remote_embeddings_b64: str | None,
+        embed_dim: int,
+        device: torch.device,
+    ) -> torch.Tensor | None:
+        if not remote_tokens or not remote_embeddings_b64:
+            return None
+        if not hasattr(data, "cross_local_idx") or not hasattr(data, "cross_remote_tokens"):
+            return None
+        if len(data.cross_remote_tokens) == 0:
+            return None
+
+        rem_tensor = b64_to_tensor(remote_embeddings_b64).float()
+        tok_to_row = {t: i for i, t in enumerate(remote_tokens)}
+
+        local_indices: list[int] = []
+        rem_rows: list[int] = []
+        for loc_idx, r_tok in zip(data.cross_local_idx.tolist(), data.cross_remote_tokens, strict=False):
+            row = tok_to_row.get(str(r_tok))
+            if row is not None:
+                local_indices.append(int(loc_idx))
+                rem_rows.append(row)
+
+        num_nodes = int(data.num_nodes or data.x.size(0))
+        agg = torch.zeros((num_nodes, embed_dim), dtype=torch.float32)
+        if local_indices:
+            loc_t = torch.tensor(local_indices, dtype=torch.long)
+            src_t = rem_tensor[torch.tensor(rem_rows, dtype=torch.long)]
+            agg.index_add_(0, loc_t, src_t)
+            counts = torch.zeros(num_nodes, dtype=torch.float32)
+            counts.index_add_(0, loc_t, torch.ones(len(local_indices), dtype=torch.float32))
+            agg = agg / counts.clamp(min=1.0).unsqueeze(-1)
+        return agg.to(device)
+
+    @app.post("/boundary_embeddings", response_model=BoundaryEmbedResponse)
+    def boundary_embeddings(req: BoundaryEmbedRequest) -> BoundaryEmbedResponse:
+        d = _load_split(req.split)
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        model = RingRadarGNN(
+            in_dim=int(d.x.size(1)),
+            hidden_dim=req.hidden_dim,
+            embed_dim=req.embed_dim,
+            model_type=req.model_type,
+        ).to(device)
+        model.load_state_dict(b64_to_state_dict(req.weights_b64))
+        model.eval()
+
+        with torch.no_grad():
+            h1 = model.encode_layer1(d.x.to(device), d.edge_index.to(device))
+            b_mask = d.is_boundary.to(device)
+            z = model.project_boundary(h1[b_mask])
+            gen = torch.Generator(device=device).manual_seed(req.seed)
+            z_dp = clip_and_noise_embeddings(
+                z, clip_norm=req.clip_norm, noise_multiplier=req.noise_multiplier, generator=gen
+            )
+
+        tokens_all = list(d.tokens) if hasattr(d, "tokens") else []
+        b_indices = torch.nonzero(d.is_boundary, as_tuple=False).squeeze(-1).tolist()
+        b_tokens = [tokens_all[i] for i in b_indices] if tokens_all else []
+        needed_remote = sorted(set(str(t) for t in getattr(d, "cross_remote_tokens", [])))
+
+        return BoundaryEmbedResponse(
+            bank_id=resolved_bank_id,
+            embed_dim=req.embed_dim,
+            tokens=b_tokens,
+            needed_remote_tokens=needed_remote,
+            embeddings_b64=tensor_to_b64(z_dp.half()),
+        )
+
     @app.post("/train_round", response_model=TrainRoundResponse)
     def train_round(req: TrainRoundRequest) -> TrainRoundResponse:
         set_seed(req.seed + req.round_num)
@@ -115,6 +220,7 @@ def create_bank_app(bank_id: str | None = None, shard_dir: Path | None = None) -
         model = RingRadarGNN(
             in_dim=int(tr.x.size(1)),
             hidden_dim=req.hidden_dim,
+            embed_dim=req.embed_dim,
             model_type=req.model_type,
         ).to(device)
 
@@ -126,6 +232,8 @@ def create_bank_app(bank_id: str | None = None, shard_dir: Path | None = None) -
         ei_tr = tr.edge_index.to(device)
         y_tr = tr.y.float().to(device)
         m_tr = tr.mask.to(device)
+        rem_tr = _build_remote_msg(tr, req.remote_tokens, req.remote_embeddings_b64, req.embed_dim, device)
+        rem_va = _build_remote_msg(va, req.val_remote_tokens, req.val_remote_embeddings_b64, req.embed_dim, device)
 
         num_pos = float(y_tr[m_tr].sum().item())
         num_neg = float(m_tr.sum().item()) - num_pos
@@ -137,7 +245,7 @@ def create_bank_app(bank_id: str | None = None, shard_dir: Path | None = None) -
         for _ in range(req.local_epochs):
             model.train()
             optimizer.zero_grad()
-            logits = model(x_tr, ei_tr)
+            logits = model(x_tr, ei_tr, remote_msg=rem_tr)
             loss = criterion(logits[m_tr], y_tr[m_tr])
             if req.fedprox_mu > 0.0:
                 prox = torch.tensor(0.0, device=device)
@@ -153,7 +261,7 @@ def create_bank_app(bank_id: str | None = None, shard_dir: Path | None = None) -
             x_va = va.x.to(device)
             ei_va = va.edge_index.to(device)
             m_va = va.mask.to(device)
-            val_probs = torch.sigmoid(model(x_va, ei_va)[m_va]).cpu().numpy().astype(np.float64)
+            val_probs = torch.sigmoid(model(x_va, ei_va, remote_msg=rem_va)[m_va]).cpu().numpy().astype(np.float64)
         y_va_np = va.y[va.mask].cpu().numpy().astype(np.int64)
         val_m = compute_classification_metrics(y_va_np, val_probs)
 
@@ -175,14 +283,28 @@ def create_bank_app(bank_id: str | None = None, shard_dir: Path | None = None) -
         model = RingRadarGNN(
             in_dim=int(te.x.size(1)),
             hidden_dim=req.hidden_dim,
+            embed_dim=req.embed_dim,
             model_type=req.model_type,
         ).to(device)
         model.load_state_dict(b64_to_state_dict(req.weights_b64))
         model.eval()
 
+        rem_va = _build_remote_msg(va, req.val_remote_tokens, req.val_remote_embeddings_b64, req.embed_dim, device)
+        rem_te = _build_remote_msg(te, req.test_remote_tokens, req.test_remote_embeddings_b64, req.embed_dim, device)
+
         with torch.no_grad():
-            val_probs = torch.sigmoid(model(va.x.to(device), va.edge_index.to(device))[va.mask.to(device)]).cpu().numpy().astype(np.float64)
-            test_probs = torch.sigmoid(model(te.x.to(device), te.edge_index.to(device))[te.mask.to(device)]).cpu().numpy().astype(np.float64)
+            val_probs = (
+                torch.sigmoid(model(va.x.to(device), va.edge_index.to(device), remote_msg=rem_va)[va.mask.to(device)])
+                .cpu()
+                .numpy()
+                .astype(np.float64)
+            )
+            test_probs = (
+                torch.sigmoid(model(te.x.to(device), te.edge_index.to(device), remote_msg=rem_te)[te.mask.to(device)])
+                .cpu()
+                .numpy()
+                .astype(np.float64)
+            )
 
         y_va_np = va.y[va.mask].cpu().numpy().astype(np.int64)
         y_te_np = te.y[te.mask].cpu().numpy().astype(np.int64)

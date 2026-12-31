@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import time
 from collections.abc import AsyncGenerator
@@ -12,15 +13,23 @@ from typing import Any
 
 import httpx
 import numpy as np
+import torch
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from ml.config import ROOT_DIR, load_config
 from ml.eval.metrics import bootstrap_ci, compute_classification_metrics
-from ml.federated.fedavg import b64_to_state_dict, state_dict_to_b64, weighted_average_state_dicts
+from ml.federated.fedavg import (
+    b64_to_state_dict,
+    b64_to_tensor,
+    state_dict_to_b64,
+    tensor_to_b64,
+    weighted_average_state_dicts,
+)
 from ml.logging_setup import setup_logging
 from ml.models.gnn import RingRadarGNN
+from ml.privacy.dp import RDPAccountant, calibrate_noise_multiplier
 from ml.seed import set_seed
 from services.coordinator.store import CoordinatorStore
 
@@ -29,13 +38,17 @@ class StartTrainingRequest(BaseModel):
     """Configuration for starting a federated training run."""
 
     run_id: str | None = None
-    mode: str = "fedavg"
+    mode: str = "fedavg"  # "fedavg" or "federated" (FedAvg + BEE + DP)
     model_type: str = "graphsage"
     hidden_dim: int = 64
+    embed_dim: int = 16
     rounds: int = 10
     local_epochs: int = 3
     lr: float = 0.005
     fedprox_mu: float = 0.01
+    epsilon: float | None = 4.0
+    delta: float = 1e-5
+    clip_norm: float = 1.0
     seed: int = 42
 
 
@@ -96,6 +109,55 @@ def create_coordinator_app(
             "banks": bank_statuses,
         }
 
+    async def _exchange_boundary_embeddings(
+        client: httpx.AsyncClient,
+        req: StartTrainingRequest,
+        global_b64: str,
+        noise_multiplier: float,
+        split: str,
+        seed_offset: int,
+    ) -> tuple[dict[str, tuple[list[str], str]], int]:
+        """Collect DP boundary embeddings from all banks and route requested tokens back."""
+        token_to_vec: dict[str, torch.Tensor] = {}
+        needed_by_bank: dict[str, list[str]] = {}
+        total_bytes = 0
+
+        for bid, url in resolved_banks.items():
+            payload = {
+                "model_type": req.model_type,
+                "hidden_dim": req.hidden_dim,
+                "embed_dim": req.embed_dim,
+                "weights_b64": global_b64,
+                "clip_norm": req.clip_norm,
+                "noise_multiplier": noise_multiplier,
+                "seed": req.seed + seed_offset,
+                "split": split,
+            }
+            resp = await client.post(f"{url}/boundary_embeddings", json=payload)
+            resp.raise_for_status()
+            total_bytes += len(resp.content)
+            data = resp.json()
+            needed_by_bank[bid] = list(data["needed_remote_tokens"])
+            emb = b64_to_tensor(data["embeddings_b64"])
+            for idx, tok in enumerate(data["tokens"]):
+                token_to_vec[str(tok)] = emb[idx]
+
+        routed: dict[str, tuple[list[str], str]] = {}
+        for bid, needed in needed_by_bank.items():
+            matched_toks: list[str] = []
+            matched_vecs: list[torch.Tensor] = []
+            for tok in needed:
+                vec = token_to_vec.get(tok)
+                if vec is not None:
+                    matched_toks.append(tok)
+                    matched_vecs.append(vec)
+            if matched_vecs:
+                stacked = torch.stack(matched_vecs, dim=0)
+                routed[bid] = (matched_toks, tensor_to_b64(stacked))
+            else:
+                routed[bid] = ([], "")
+        return routed, total_bytes
+
     async def _execute_federated_run(run_id: str, req: StartTrainingRequest) -> None:
         set_seed(req.seed)
         try:
@@ -115,9 +177,18 @@ def create_coordinator_app(
             global_model = RingRadarGNN(
                 in_dim=feature_dim,
                 hidden_dim=req.hidden_dim,
+                embed_dim=req.embed_dim,
                 model_type=req.model_type,
             )
             global_b64 = state_dict_to_b64(global_model.state_dict())
+
+            use_bee = req.mode == "federated"
+            noise_mult = (
+                calibrate_noise_multiplier(req.epsilon, delta=req.delta, steps=req.rounds)
+                if use_bee
+                else 0.0
+            )
+            accountant = RDPAccountant()
 
             async with httpx.AsyncClient(timeout=180.0) as client:
                 for rnd in range(1, req.rounds + 1):
@@ -130,17 +201,36 @@ def create_coordinator_app(
                     per_bank_rnd: dict[str, Any] = {}
                     bytes_round = 0
 
+                    routed_tr: dict[str, tuple[list[str], str]] = {}
+                    routed_va: dict[str, tuple[list[str], str]] = {}
+                    if use_bee:
+                        routed_tr, b_tr = await _exchange_boundary_embeddings(
+                            client, req, global_b64, noise_mult, split="train", seed_offset=rnd * 10
+                        )
+                        routed_va, b_va = await _exchange_boundary_embeddings(
+                            client, req, global_b64, noise_mult, split="val", seed_offset=rnd * 10 + 1
+                        )
+                        bytes_round += b_tr + b_va
+                        accountant.step(noise_multiplier=noise_mult, num_steps=1)
+
                     for bid, url in resolved_banks.items():
+                        rem_tok_tr, rem_emb_tr = routed_tr.get(bid, ([], ""))
+                        rem_tok_va, rem_emb_va = routed_va.get(bid, ([], ""))
                         payload = {
                             "run_id": run_id,
                             "round_num": rnd,
                             "model_type": req.model_type,
                             "hidden_dim": req.hidden_dim,
+                            "embed_dim": req.embed_dim,
                             "lr": req.lr,
                             "local_epochs": req.local_epochs,
                             "fedprox_mu": req.fedprox_mu,
                             "seed": req.seed,
                             "global_weights_b64": global_b64,
+                            "remote_tokens": rem_tok_tr or None,
+                            "remote_embeddings_b64": rem_emb_tr or None,
+                            "val_remote_tokens": rem_tok_va or None,
+                            "val_remote_embeddings_b64": rem_emb_va or None,
                         }
                         bytes_round += len(json.dumps(payload).encode("utf-8"))
                         try:
@@ -166,6 +256,11 @@ def create_coordinator_app(
                     avg_state = weighted_average_state_dicts(updates)
                     global_b64 = state_dict_to_b64(avg_state)
                     round_time = time.perf_counter() - t0
+                    eps_spent = (
+                        accountant.get_epsilon(delta=req.delta)
+                        if (use_bee and noise_mult > 0.0)
+                        else (float("inf") if use_bee else 0.0)
+                    )
 
                     total_n = sum(v["num_samples"] for v in per_bank_rnd.values())
                     avg_loss = sum(v["train_loss"] * v["num_samples"] for v in per_bank_rnd.values()) / max(total_n, 1)
@@ -178,35 +273,53 @@ def create_coordinator_app(
                         avg_train_loss=avg_loss,
                         val_pr_auc=avg_val_pr,
                         val_auc_roc=avg_val_auc,
-                        epsilon_spent=0.0,
+                        epsilon_spent=0.0 if math.isinf(eps_spent) else eps_spent,
                         bytes_exchanged=bytes_round,
                         round_time_sec=round_time,
                         per_bank=per_bank_rnd,
                     )
                     log.info(
-                        "[%s] Round %d/%d | loss=%.4f | val_pr_auc=%.4f | val_auc=%.4f | %.2fs",
+                        "[%s] Round %d/%d | loss=%.4f | val_pr_auc=%.4f | val_auc=%.4f | eps=%.2f | %.2fs",
                         run_id,
                         rnd,
                         req.rounds,
                         avg_loss,
                         avg_val_pr,
                         avg_val_auc,
+                        eps_spent,
                         round_time,
                     )
 
                 # Final test evaluation across banks
+                routed_val_final: dict[str, tuple[list[str], str]] = {}
+                routed_test_final: dict[str, tuple[list[str], str]] = {}
+                if use_bee:
+                    routed_val_final, _ = await _exchange_boundary_embeddings(
+                        client, req, global_b64, noise_mult, split="val", seed_offset=9991
+                    )
+                    routed_test_final, _ = await _exchange_boundary_embeddings(
+                        client, req, global_b64, noise_mult, split="test", seed_offset=9992
+                    )
+
                 all_y: list[np.ndarray[Any, np.dtype[np.int64]]] = []
                 all_p: list[np.ndarray[Any, np.dtype[np.float64]]] = []
                 per_bank_test: dict[str, Any] = {}
                 thresholds: list[float] = []
 
                 for bid, url in resolved_banks.items():
+                    v_tok, v_emb = routed_val_final.get(bid, ([], ""))
+                    t_tok, t_emb = routed_test_final.get(bid, ([], ""))
                     resp = await client.post(
                         f"{url}/evaluate",
                         json={
                             "model_type": req.model_type,
                             "hidden_dim": req.hidden_dim,
+                            "embed_dim": req.embed_dim,
                             "weights_b64": global_b64,
+                            "val_remote_tokens": v_tok or None,
+                            "val_remote_embeddings_b64": v_emb or None,
+                            "test_remote_tokens": t_tok or None,
+                            "test_remote_embeddings_b64": t_emb or None,
                         },
                     )
                     resp.raise_for_status()
@@ -226,7 +339,7 @@ def create_coordinator_app(
                     compute_classification_metrics, y_pooled, p_pooled, threshold=mean_thr
                 )
                 pooled_ci = await asyncio.to_thread(
-                    bootstrap_ci, y_pooled, p_pooled, threshold=mean_thr, n_resamples=1000, seed=req.seed
+                    bootstrap_ci, y_pooled, p_pooled, threshold=mean_thr, n_resamples=200, seed=req.seed
                 )
 
                 run_dir = resolved_runs_dir / run_id

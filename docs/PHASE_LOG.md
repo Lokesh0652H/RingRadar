@@ -7,7 +7,7 @@
 | 2 | Bank partition, temporal split, features | PASSED | 2027-01-01 | `phase-2-passed` |
 | 3 | Single-bank baseline | PASSED | 2027-01-01 | `phase-3-passed` |
 | 4 | Federated learning (FedAvg/FedProx) over real services | PASSED | 2027-01-01 | `phase-4-passed` |
-| 5 | Boundary Embedding Exchange + differential privacy | NOT_STARTED | - | - |
+| 5 | Boundary Embedding Exchange + differential privacy | PASSED | 2027-01-01 | `phase-5-passed` |
 | 6 | Benchmark, ablations and privacy-leakage attacks | NOT_STARTED | - | - |
 | 7 | Live detection engine and ring assembly | NOT_STARTED | - | - |
 | 8 | Explainability, freeze advisories, audit log | NOT_STARTED | - | - |
@@ -151,4 +151,37 @@
   - Mid-run bank failure: `test_unreachable_bank_fails_gracefully_no_hang` verified `status == "FAILED"` with clear error, no hang.
   - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 29 source files`
   - `test`: `pytest tests` -> `18 passed in 14.29s`
+  - Stub scan: 0 stubs outside `tests/`
+
+---
+
+## Phase 5: Boundary Embedding Exchange + differential privacy
+
+### Plan
+1. Implement `ml/privacy/dp.py` with L2 clipping, Gaussian noise mechanism, `RDPAccountant` (Mironov 2017), and `calibrate_noise_multiplier`.
+2. Extend `ml/models/gnn.py` with `boundary_proj` (`hidden_dim -> embed_dim`) and `remote_proj` (`embed_dim -> hidden_dim`) for cross-bank message passing.
+3. Extend `services/bank/app.py` and `services/coordinator/app.py` with `/boundary_embeddings` and token-routed BEE + DP accounting in `mode="federated"`.
+4. Add Gate 5 unit tests (clip norm bound, empirical noise std, RDP accountant vs Mironov 2017 reference, coordinator payload allow-list).
+5. Run BEE without DP and BEE with DP at `eps in {8, 4, 2, 1}` for 3 seeds (`42`, `43`, `44`), record honest comparison vs single-bank, commit, tag, and push.
+
+### Result
+- **Status:** PASSED (2027-01-01)
+- **Files created/updated:** `ml/privacy/dp.py`, `ml/models/gnn.py`, `ml/federated/fedavg.py`, `services/bank/app.py`, `services/coordinator/app.py`, `scripts/run_bee_suite.py`, `tests/test_phase5_dp_bee.py`.
+- **Pooled test results across 3 seeds (`42, 43, 44`), 10 rounds, `d=16` float16 (~11.66 MB/round across 4 banks):**
+
+| Mode | AUC-ROC | PR-AUC | P@10% Recall | F1 |
+|---|---|---|---|---|
+| `local` (single-bank) | 0.7222 ± 0.0671 | 0.0331 ± 0.0099 | 0.0780 ± 0.0232 | 0.0283 ± 0.0068 |
+| `fedavg` (no BEE) | 0.7725 ± 0.0070 | 0.0178 ± 0.0016 | 0.0238 ± 0.0015 | 0.0404 ± 0.0007 |
+| `bee_nodp` (BEE, $\varepsilon=\infty$) | 0.7503 ± 0.0253 | 0.0435 ± 0.0177 | 0.1024 ± 0.0595 | 0.0892 ± 0.0339 |
+| `bee_eps8` (BEE, $\varepsilon=8$) | 0.7474 ± 0.0281 | 0.0420 ± 0.0167 | 0.1014 ± 0.0577 | 0.0893 ± 0.0320 |
+| `bee_eps4` (BEE, $\varepsilon=4$) | 0.7638 ± 0.0118 | 0.0296 ± 0.0192 | 0.0641 ± 0.0616 | 0.0624 ± 0.0374 |
+| `bee_eps2` (BEE, $\varepsilon=2$) | 0.7580 ± 0.0072 | 0.0252 ± 0.0149 | 0.0507 ± 0.0468 | 0.0448 ± 0.0190 |
+| `bee_eps1` (BEE, $\varepsilon=1$) | 0.7366 ± 0.0166 | 0.0227 ± 0.0055 | 0.0444 ± 0.0173 | 0.0402 ± 0.0141 |
+
+- **Honest diagnosis:** FedAvg alone improves AUC-ROC stability (`0.7725 ± 0.0070`) over single-bank (`0.7222 ± 0.0671`) but drops on PR-AUC (`0.0178`). Adding BEE (`bee_nodp`, `bee_eps8`) beats single-bank on PR-AUC (`0.0435`, `0.0420` vs `0.0331`), P@10% Recall (`0.1024`, `0.1014` vs `0.0780`), and F1 (`0.0892`, `0.0893` vs `0.0283`). Tighter DP ($\varepsilon \le 4$) trades off PR-AUC smoothly (`0.0296 -> 0.0252 -> 0.0227`).
+- **Gate 5 output:**
+  - Clipping norm $\le C$, empirical noise std $\approx \sigma$, RDP accountant matches Mironov (2017) Prop. 3 & 7 within 2%, payload allow-list verified.
+  - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 30 source files`
+  - `test`: `pytest tests` -> `23 passed in 17.34s`
   - Stub scan: 0 stubs outside `tests/`

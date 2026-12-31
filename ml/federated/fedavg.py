@@ -61,3 +61,20 @@ def b64_to_state_dict(payload_b64: str) -> dict[str, Tensor]:
     if not isinstance(loaded, dict):
         raise ValueError("Decoded state_dict payload is not a dict.")
     return {str(k): v for k, v in loaded.items()}
+
+
+def tensor_to_b64(tensor: Tensor) -> str:
+    """Serialize a single Tensor into a base64 string for HTTP transport."""
+    buf = io.BytesIO()
+    torch.save(tensor.detach().cpu(), buf)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def b64_to_tensor(payload_b64: str) -> Tensor:
+    """Deserialize a base64 string back into a Tensor using weights_only=True."""
+    raw = base64.b64decode(payload_b64.encode("ascii"))
+    buf = io.BytesIO(raw)
+    loaded = torch.load(buf, map_location="cpu", weights_only=True)
+    if not isinstance(loaded, Tensor):
+        raise ValueError("Decoded payload is not a Tensor.")
+    return loaded
