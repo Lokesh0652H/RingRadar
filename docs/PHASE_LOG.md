@@ -4,7 +4,7 @@
 |---|---|---|---|---|
 | 0 | Foundations | PASSED | 2027-01-01 | `phase-0-passed` |
 | 1 | Real data acquired and verified | PASSED | 2027-01-01 | `phase-1-passed` |
-| 2 | Bank partition, temporal split, features | NOT_STARTED | - | - |
+| 2 | Bank partition, temporal split, features | PASSED | 2027-01-01 | `phase-2-passed` |
 | 3 | Single-bank baseline | NOT_STARTED | - | - |
 | 4 | Federated learning (FedAvg/FedProx) over real services | NOT_STARTED | - | - |
 | 5 | Boundary Embedding Exchange + differential privacy | NOT_STARTED | - | - |
@@ -58,4 +58,35 @@
   - Profile (`artifacts/data_profile.json`): 5,078,345 rows, 515,088 unique accounts, 30,528 unique banks, time range `2022-09-01 00:00:00` to `2022-09-18 16:18:00`, 5,177 illicit transactions (0.1019%), 4,387,090 cross-bank transactions (86.39%), 15 currencies, 7 payment formats.
   - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 17 source files`
   - `test`: `pytest tests` -> `4 passed in 5.50s`
+  - Stub scan: 0 matches outside `tests/`
+
+---
+
+## Phase 2: Bank partition, temporal split, features
+
+### Plan
+1. Implement `ml/data/tokenize.py` with deterministic HMAC-SHA256 pseudonymisation (`token = HMAC(secret, "bank_id:account_id")[:32]`).
+2. Implement `ml/data/partition.py` to partition accounts into K banks (default 4: top K-1 banks + residual bucket) and isolate each bank's private graph + cross-bank boundary stubs (no remote raw IDs or features).
+3. Implement `ml/data/split.py` for strict temporal splitting (`max(train) < min(val) < min(test)`) with observed-window node labels.
+4. Implement `ml/data/features.py` with vectorized local-window node features + UPI-style features, standardised strictly with train-only statistics.
+5. Implement `ml/data/prepare.py` to save per-bank PyG `Data` shards under `data/processed/<bank_id>/` and `partition_summary.json`.
+6. Add Gate 2 tests (isolation, temporal separation, feature-window equivalence, label-leak guard, import-graph guard, token determinism, train-only scaler) and push.
+
+### Result
+- **Status:** PASSED (2027-01-01)
+- **Files created:** `ml/data/tokenize.py`, `ml/data/partition.py`, `ml/data/split.py`, `ml/data/features.py`, `ml/data/prepare.py`, `tests/test_phase2_pipeline.py`.
+- **Per-bank partition summary (`data/processed/partition_summary.json`):**
+  - Temporal boundaries: `train_max_sec=1662471360` < `val_min_sec=1662471420` <= `val_max_sec=1662653520` < `test_min_sec=1662653580` (`test_max_sec=1663517880`)
+  - Feature dim: `26` (19 base + 7 UPI-style)
+
+| Bank | Nodes | Intra Edges | Cross-Bank Edges | Boundary Accounts | Train Positives | Train Pos Rate |
+|---|---|---|---|---|---|---|
+| `bank_0` | 2,639 | 6,457 | 92,995 | 2,359 | 40 | 1.528% |
+| `bank_1` | 2,194 | 7,164 | 80,389 | 1,999 | 27 | 1.235% |
+| `bank_2` | 2,172 | 6,556 | 79,214 | 1,966 | 26 | 1.202% |
+| `bank_3` | 508,083 | 4,816,353 | 231,032 | 22,334 | 3,078 | 0.609% |
+
+- **Gate 2 output:**
+  - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 22 source files`
+  - `test`: `pytest tests` -> `11 passed in 13.85s` (token determinism & bank separation, shard isolation, strict temporal split, feature-window truncation equivalence, train-only scaler, label-leak & import-graph guard, real shard checks)
   - Stub scan: 0 matches outside `tests/`
