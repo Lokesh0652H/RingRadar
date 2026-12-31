@@ -30,6 +30,8 @@ import {
   Toggle,
 } from "../components/ui/Controls";
 import { ColumnDef, DataTable } from "../components/ui/DataTable";
+import { Stage } from "../components/stage/Stage";
+import { StageEdge, StageNode } from "../components/stage/NetworkCanvas";
 import { useTheme } from "../hooks/useTheme";
 
 interface DemoRow {
@@ -54,11 +56,39 @@ const CHART_DEMO = [
 export function DesignSystemPage() {
   const { theme, toggleTheme } = useTheme();
   const [seg, setSeg] = useState<"all" | "flagged">("all");
-  const [tab, setTab] = useState<"overview" | "states">("overview");
+  const [tab, setTab] = useState<"overview" | "states" | "stage">("overview");
   const [sliderVal, setSliderVal] = useState(0.5);
   const [toggleVal, setToggleVal] = useState(true);
   const [selBank, setSelBank] = useState("bank_0");
   const [modalOpen, setModalOpen] = useState(false);
+  const [perfNodes, setPerfNodes] = useState<StageNode[]>([]);
+  const [perfEdges, setPerfEdges] = useState<StageEdge[]>([]);
+  const [fps, setFps] = useState<number>(0);
+
+  const launchPerfGraph = () => {
+    const banks = ["bank_0", "bank_1", "bank_2", "bank_3"];
+    const nList: StageNode[] = Array.from({ length: 1000 }, (_, i) => ({
+      id: `perf_${i}`,
+      bank: banks[i % 4],
+      score: i % 25 === 0 ? 0.85 : 0.2,
+      flagged: i % 25 === 0,
+      ringId: i % 25 === 0 ? "ring_perf" : undefined,
+    }));
+    const eList: StageEdge[] = Array.from({ length: 5000 }, (_, i) => {
+      const s = i % 1000;
+      const t = (i * 7 + 13) % 1000;
+      return {
+        id: `pe_${i}`,
+        source: `perf_${s}`,
+        target: `perf_${t}`,
+        srcBank: banks[s % 4],
+        dstBank: banks[t % 4],
+        amount: 500 + (i % 1000),
+      };
+    });
+    setPerfNodes(nList);
+    setPerfEdges(eList);
+  };
 
   const cols: Array<ColumnDef<DemoRow>> = [
     { key: "id", header: "Token", render: (r) => <CopyableToken token={r.id} /> },
@@ -99,6 +129,7 @@ export function DesignSystemPage() {
         tabs={[
           { value: "overview", label: "Components & Chart" },
           { value: "states", label: "Loading, Empty & Error States" },
+          { value: "stage", label: "Stage & 1k/5k Perf" },
         ]}
         value={tab}
         onChange={setTab}
@@ -214,7 +245,7 @@ export function DesignSystemPage() {
             />
           </Card>
         </div>
-      ) : (
+      ) : tab === "states" ? (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
           <Card title="Skeleton State">
             <div className="space-y-3">
@@ -233,6 +264,31 @@ export function DesignSystemPage() {
             <ErrorState error={new Error("Coordinator unreachable on port 8001")} onRetry={() => {}} />
           </Card>
         </div>
+      ) : (
+        <Card
+          title="Dark Stage Stress Test"
+          subtitle="Renders 1,000 nodes and 5,000 edges with bank territories and live particles"
+          action={
+            <div className="flex items-center gap-3">
+              {fps > 0 && (
+                <span className="font-mono text-[13px] font-semibold text-[var(--teal)]" data-testid="stage-fps">
+                  {fps.toFixed(1)} FPS
+                </span>
+              )}
+              <Button size="sm" onClick={launchPerfGraph}>
+                Render 1k / 5k Graph
+              </Button>
+            </div>
+          }
+        >
+          <Stage
+            nodes={perfNodes}
+            edges={perfEdges}
+            heightClass="h-[460px]"
+            enablePlayHops
+            onFpsSample={setFps}
+          />
+        </Card>
       )}
 
       <Modal open={modalOpen} title="Component Modal Preview" onClose={() => setModalOpen(false)}>

@@ -339,3 +339,24 @@
   1. Recharts 2.x drops `<defs>` wrapped in a custom component; changed `ChartHatchedDefs` to `renderHatchedDefs()` returning `<defs>` directly inside `<BarChart>`, and disabled initial bar animation for deterministic rendering.
   2. Verified `hatched-orange` vs solid `--ink` bars, `ScoreBar`, `BankChip`, `StatusPill`, `CopyableToken`, `DataTable`, and empty/loading/error states in both themes.
 - **Gate UI-2:** `scripts/check_ui_tokens.py` PASSED, `npm run build` PASSED, `scripts/capture_ui1.mjs` PASSED (0 console errors).
+
+---
+
+## UI-3: Dark Stage + NetworkCanvas
+
+### Plan
+1. Build `frontend/src/components/stage/NetworkCanvas.tsx` using hardware-accelerated HTML5 Canvas 2D with:
+   - Bank territory cluster blobs and labels (`bank_0..bank_5` tokens resolved from CSS variables).
+   - Gradient cross-bank arcs, 6–24px nodes sized by score, 40% opacity for unflagged, pulsing crimson ring for flagged nodes.
+   - Live money particles (capped at 80), ring selection glow + auto-fit zoom, and chronological `"Play hops"` scrubber.
+2. Build `frontend/src/components/stage/Stage.tsx` with always-dark `.stage-grid` + inner vignette, radar-sweep empty state, bottom-left glass control panel (zoom, fit, clustered/force layout, bank toggles, flagged-only toggle), and node hover card.
+3. Add a `/design` Stage preview + Playwright perf test (`scripts/test_ui3_stage.mjs`) measuring real FPS on `>= 1,000` nodes / `>= 5,000` edges (`>= 30 fps`) and verifying ring highlight + `"Play hops"` on real replay data.
+4. Screenshot, critique, commit, tag `ui-3-passed`, and push.
+
+### Result (UI-3)
+- **Status:** PASSED (2027-01-01)
+- **Files created/updated:** `frontend/src/components/stage/{NetworkCanvas,Stage}.tsx`, `frontend/src/pages/DesignSystemPage.tsx`, `scripts/test_ui3_stage.mjs`.
+- **Critique & fixes:**
+  1. Initial 5,000-edge per-frame `ctx.stroke()` loop ran at 6.9 FPS in software Chromium; added offscreen static layer caching + batched edge paths by bank, raising 1,000-node / 5,000-edge performance to **60.0 FPS**.
+  2. Added `autoFit` zoom scaling (`min(w, h) / 760`) so all 4 bank territory blobs fit cleanly inside the Stage without vertical clipping.
+- **Gate UI-3:** `scripts/check_ui_tokens.py` PASSED, `npm run build` PASSED, `scripts/test_ui3_stage.mjs` measured **60.0 FPS** (`>= 30 FPS`), 0 console errors.
