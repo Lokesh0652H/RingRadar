@@ -1,0 +1,86 @@
+services:
+  bank_0:
+    build: .
+    command: uvicorn services.bank.app:app --host 0.0.0.0 --port 8101
+    environment:
+      - RINGRADAR_BANK_ID=bank_0
+      - RINGRADAR_BANK_SHARD_DIR=/app/data/processed/bank_0
+    volumes:
+      - ./data/processed/bank_0:/app/data/processed/bank_0
+      - ./artifacts:/app/artifacts
+    ports:
+      - "8101:8101"
+
+  bank_1:
+    build: .
+    command: uvicorn services.bank.app:app --host 0.0.0.0 --port 8102
+    environment:
+      - RINGRADAR_BANK_ID=bank_1
+      - RINGRADAR_BANK_SHARD_DIR=/app/data/processed/bank_1
+    volumes:
+      - ./data/processed/bank_1:/app/data/processed/bank_1
+      - ./artifacts:/app/artifacts
+    ports:
+      - "8102:8102"
+
+  bank_2:
+    build: .
+    command: uvicorn services.bank.app:app --host 0.0.0.0 --port 8103
+    environment:
+      - RINGRADAR_BANK_ID=bank_2
+      - RINGRADAR_BANK_SHARD_DIR=/app/data/processed/bank_2
+    volumes:
+      - ./data/processed/bank_2:/app/data/processed/bank_2
+      - ./artifacts:/app/artifacts
+    ports:
+      - "8103:8103"
+
+  bank_3:
+    build: .
+    command: uvicorn services.bank.app:app --host 0.0.0.0 --port 8104
+    environment:
+      - RINGRADAR_BANK_ID=bank_3
+      - RINGRADAR_BANK_SHARD_DIR=/app/data/processed/bank_3
+    volumes:
+      - ./data/processed/bank_3:/app/data/processed/bank_3
+      - ./artifacts:/app/artifacts
+    ports:
+      - "8104:8104"
+
+  coordinator:
+    build: .
+    command: uvicorn services.coordinator.app:app --host 0.0.0.0 --port 8001
+    environment:
+      - RINGRADAR_BANK_URLS={"bank_0":"http://bank_0:8101","bank_1":"http://bank_1:8102","bank_2":"http://bank_2:8103","bank_3":"http://bank_3:8104"}
+    volumes:
+      - ./artifacts:/app/artifacts
+      - ./data/processed/token_directory.json:/app/data/processed/token_directory.json:ro
+    depends_on:
+      - bank_0
+      - bank_1
+      - bank_2
+      - bank_3
+    ports:
+      - "8001:8001"
+
+  gateway:
+    build: .
+    command: uvicorn services.gateway.app:app --host 0.0.0.0 --port 8000
+    environment:
+      - RINGRADAR_COORDINATOR_URL=http://coordinator:8001
+    volumes:
+      - ./artifacts:/app/artifacts
+      - ./data:/app/data:ro
+    depends_on:
+      - coordinator
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    depends_on:
+      - gateway
+    ports:
+      - "5173:80"

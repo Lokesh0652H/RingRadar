@@ -12,7 +12,7 @@
 | 7 | Live detection engine and ring assembly | PASSED | 2027-01-01 | `phase-7-passed` |
 | 8 | Explainability, freeze advisories, audit log | PASSED | 2027-01-01 | `phase-8-passed` |
 | 9 | Frontend, page by page | PASSED | 2027-01-01 | `phase-9-passed` |
-| 10 | Hardening, docs and final acceptance | NOT_STARTED | - | - |
+| 10 | Hardening, docs and final acceptance | PASSED | 2027-01-01 | `phase-10-passed` |
 
 ---
 
@@ -277,4 +277,25 @@
   - Screenshots saved: `overview.png`, `data.png`, `training.png`, `radar.png`, `ring_case.png`, `bank_console.png`, `benchmark.png`, `privacy.png`, `audit.png`, `settings.png`.
   - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 38 source files`
   - `test`: `pytest tests` -> `32 passed in 19.06s`
+  - Stub scan: 0 stubs outside `tests/`
+
+---
+
+## Phase 10: Hardening, docs and final acceptance
+
+### Plan
+1. Create `Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml` (enforcing per-bank shard volume isolation), and `scripts/run_all.sh`.
+2. Write `docs/ARCHITECTURE.md`, `docs/PRIVACY.md`, `docs/API.md`, and `README.md` (with 60-second demo script, architecture diagram, real benchmark table from `artifacts/benchmark/summary.json`, screenshots, and Limitations & Honesty).
+3. Verify exported PDF report (`/export/report/benchmark`), `scripts/verify_benchmark_docs.py` on both `docs/BENCHMARK.md` and `README.md`, `lint`, `test` (in full), and final stub scan.
+4. Commit, tag `phase-10-passed`, and push to `origin`.
+
+### Result
+- **Status:** PASSED (2027-01-01)
+- **Files created:** `Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, `scripts/run_all.sh`, `README.md`, `docs/ARCHITECTURE.md`, `docs/PRIVACY.md`, `docs/API.md`.
+- **Gate 10 output:**
+  - Exported PDF report (`/export/report/benchmark`): `2,056 bytes`, valid `%PDF-`.
+  - `verify_benchmark_docs.py` passed on both `docs/BENCHMARK.md` and `README.md` against `artifacts/benchmark/summary.json`.
+  - `docker compose config -q`: exit 0.
+  - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 38 source files`
+  - `test`: `pytest tests` -> `32 passed in 17.77s`
   - Stub scan: 0 stubs outside `tests/`
