@@ -1,0 +1,62 @@
+[
+  {
+    "run_id": "bee_nodp_42",
+    "epsilon": "inf",
+    "num_boundary_samples": 4000,
+    "inversion_r2": 0.6850744485855103,
+    "inversion_baseline_r2": 0.0,
+    "attribute_inference_acc": 0.7291666666666666,
+    "attribute_baseline_acc": 0.5083333333333333,
+    "membership_inference_auc": 0.44758225,
+    "membership_baseline_auc": 0.5,
+    "leakage_score": 0.4130208303194638
+  },
+  {
+    "run_id": "bee_eps8_42",
+    "epsilon": 8.0,
+    "num_boundary_samples": 4000,
+    "inversion_r2": -0.0848776325583458,
+    "inversion_baseline_r2": 0.0,
+    "attribute_inference_acc": 0.4875,
+    "attribute_baseline_acc": 0.5083333333333333,
+    "membership_inference_auc": 0.44901825,
+    "membership_baseline_auc": 0.5,
+    "leakage_score": 0.03398783333333333
+  },
+  {
+    "run_id": "bee_eps4_42",
+    "epsilon": 4.0,
+    "num_boundary_samples": 4000,
+    "inversion_r2": -0.08859531581401825,
+    "inversion_baseline_r2": 0.0,
+    "attribute_inference_acc": 0.4866666666666667,
+    "attribute_baseline_acc": 0.5083333333333333,
+    "membership_inference_auc": 0.400946125,
+    "membership_baseline_auc": 0.5,
+    "leakage_score": 0.06603591666666668
+  },
+  {
+    "run_id": "bee_eps2_42",
+    "epsilon": 2.0,
+    "num_boundary_samples": 4000,
+    "inversion_r2": -0.08647088706493378,
+    "inversion_baseline_r2": 0.0,
+    "attribute_inference_acc": 0.49166666666666664,
+    "attribute_baseline_acc": 0.5083333333333333,
+    "membership_inference_auc": 0.40673124999999993,
+    "membership_baseline_auc": 0.5,
+    "leakage_score": 0.06217916666666671
+  },
+  {
+    "run_id": "bee_eps1_42",
+    "epsilon": 1.0,
+    "num_boundary_samples": 4000,
+    "inversion_r2": -0.0768926739692688,
+    "inversion_baseline_r2": 0.0,
+    "attribute_inference_acc": 0.4866666666666667,
+    "attribute_baseline_acc": 0.5083333333333333,
+    "membership_inference_auc": 0.44925875000000004,
+    "membership_baseline_auc": 0.5,
+    "leakage_score": 0.033827499999999976
+  }
+]

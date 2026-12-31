@@ -8,7 +8,7 @@
 | 3 | Single-bank baseline | PASSED | 2027-01-01 | `phase-3-passed` |
 | 4 | Federated learning (FedAvg/FedProx) over real services | PASSED | 2027-01-01 | `phase-4-passed` |
 | 5 | Boundary Embedding Exchange + differential privacy | PASSED | 2027-01-01 | `phase-5-passed` |
-| 6 | Benchmark, ablations and privacy-leakage attacks | NOT_STARTED | - | - |
+| 6 | Benchmark, ablations and privacy-leakage attacks | PASSED | 2027-01-01 | `phase-6-passed` |
 | 7 | Live detection engine and ring assembly | NOT_STARTED | - | - |
 | 8 | Explainability, freeze advisories, audit log | NOT_STARTED | - | - |
 | 9 | Frontend, page by page | NOT_STARTED | - | - |
@@ -184,4 +184,25 @@
   - Clipping norm $\le C$, empirical noise std $\approx \sigma$, RDP accountant matches Mironov (2017) Prop. 3 & 7 within 2%, payload allow-list verified.
   - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 30 source files`
   - `test`: `pytest tests` -> `23 passed in 17.34s`
+  - Stub scan: 0 stubs outside `tests/`
+
+---
+
+## Phase 6: Benchmark, ablations and privacy-leakage attacks
+
+### Plan
+1. Implement `ml/privacy/attacks.py` (embedding inversion R², attribute inference accuracy vs majority baseline, membership inference AUC vs 0.5 baseline, and composite leakage score) across $\varepsilon \in \{\infty, 8, 4, 2, 1\}$.
+2. Implement `ml/eval/benchmark.py` with strict split/seed consistency validation, centralised Oracle reference run, embedding-dim & K-bank ablations, 1,000-resample bootstrap CIs, matplotlib figures (`roc_curves.png`, `pr_curves.png`, `metric_deltas_ci.png`, `privacy_utility_curve.png`), `summary.json`, CSV tables, and `docs/BENCHMARK.md` generation.
+3. Implement `scripts/verify_benchmark_docs.py` to assert every number in `docs/BENCHMARK.md` matches `artifacts/benchmark/summary.json`.
+4. Add Gate 6 tests (split/seed mismatch refusal, attack output schema/baselines) in `tests/test_phase6_benchmark.py`, run `make benchmark`, verify, commit, tag, and push.
+
+### Result
+- **Status:** PASSED (2027-01-01)
+- **Files created:** `ml/privacy/attacks.py`, `ml/eval/benchmark.py`, `scripts/verify_benchmark_docs.py`, `tests/test_phase6_benchmark.py`, `docs/BENCHMARK.md`, `artifacts/benchmark/{summary.json,table.csv}`, `artifacts/privacy/leakage_results.json`, `artifacts/figures/{roc_curves.png,pr_curves.png,metric_deltas_ci.png,privacy_utility_curve.png}`.
+- **Gate 6 output:**
+  - `make benchmark` generated `summary.json`, `table.csv`, 4 figures, and `docs/BENCHMARK.md`.
+  - `scripts/verify_benchmark_docs.py`: `VERIFIED: All numbers in docs/BENCHMARK.md match artifacts/benchmark/summary.json.`
+  - Privacy leakage attacks: `bee_nodp_42` leakage=`0.4130` (inv R²=`0.6851`, attr acc=`0.7292`); `bee_eps8_42` leakage=`0.0340` (inv R²=`-0.0849`, attr acc=`0.4875` vs baseline `0.5083`).
+  - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 32 source files`
+  - `test`: `pytest tests` -> `25 passed in 17.12s`
   - Stub scan: 0 stubs outside `tests/`
