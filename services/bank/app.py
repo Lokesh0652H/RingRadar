@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
+import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -10,13 +13,14 @@ import numpy as np
 import torch
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import create_engine
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy import Float, String, Text, create_engine, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from torch import nn
 from torch_geometric.data import Data
 
 from ml.config import ROOT_DIR
 from ml.eval.metrics import compute_classification_metrics, find_best_f1_threshold
+from ml.explain.explainer import explain_node_ego
 from ml.federated.fedavg import b64_to_state_dict, b64_to_tensor, state_dict_to_b64, tensor_to_b64
 from ml.models.gnn import RingRadarGNN
 from ml.privacy.dp import clip_and_noise_embeddings
@@ -25,6 +29,32 @@ from ml.seed import set_seed
 
 class BankBase(DeclarativeBase):
     pass
+
+
+class AdvisoryRow(BankBase):
+    """Bank-local freeze advisory persisted in the bank's private SQLite DB."""
+
+    __tablename__ = "advisories"
+
+    advisory_id: Mapped[str] = mapped_column(String, primary_key=True)
+    ring_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    bank_id: Mapped[str] = mapped_column(String, nullable=False)
+    accounts_json: Mapped[str] = mapped_column(Text, nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    amount_at_risk: Mapped[float] = mapped_column(Float, nullable=False)
+    reason_codes_json: Mapped[str] = mapped_column(Text, nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    status: Mapped[str] = mapped_column(String, nullable=False, default="PENDING")
+    created_at: Mapped[str] = mapped_column(String, nullable=False)
+    updated_at: Mapped[str] = mapped_column(String, nullable=False)
+
+
+ALLOWED_ADVISORY_TRANSITIONS: dict[str, set[str]] = {
+    "PENDING": {"ACKNOWLEDGED", "REJECTED"},
+    "ACKNOWLEDGED": {"FROZEN", "REJECTED"},
+    "FROZEN": set(),
+    "REJECTED": set(),
+}
 
 
 class BoundaryEmbedRequest(BaseModel):
@@ -97,6 +127,35 @@ class ScoreEventRequest(BaseModel):
     noise_multiplier: float = 0.0
 
 
+class CreateAdvisoryRequest(BaseModel):
+    """Advisory sent to a bank recommending hold/freeze on flagged accounts."""
+
+    advisory_id: str | None = None
+    ring_id: str
+    accounts: list[str]
+    confidence: float
+    amount_at_risk: float
+    reason_codes: list[dict[str, Any]] = []
+    note: str = ""
+
+
+class UpdateAdvisoryRequest(BaseModel):
+    """State transition request for a bank advisory."""
+
+    status: str
+    note: str | None = None
+
+
+class ExplainRequest(BaseModel):
+    """Request for local two-layer explanation of a flagged account token."""
+
+    run_id: str = "bee_eps8_42"
+    account_token: str
+    model_type: str = "graphsage"
+    hidden_dim: int = 64
+    embed_dim: int = 16
+
+
 class EvaluateRequest(BaseModel):
     """Payload to evaluate a global model on this bank's validation/test splits."""
 
@@ -126,6 +185,7 @@ def create_bank_app(bank_id: str | None = None, shard_dir: Path | None = None) -
         connect_args={"check_same_thread": False},
     )
     BankBase.metadata.create_all(engine)
+    bank_session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
     app = FastAPI(title=f"RingRadar Bank Service ({resolved_bank_id})", version="0.1.0")
     state: dict[str, Any] = {"bank_id": resolved_bank_id, "shard_dir": resolved_shard_dir}
@@ -380,6 +440,128 @@ def create_bank_app(bank_id: str | None = None, shard_dir: Path | None = None) -
             "score": score,
             "boundary_embedding": emb_out,
         }
+
+    @app.post("/explain")
+    def explain_account(req: ExplainRequest) -> dict[str, Any]:
+        score_req = ScoreEventRequest(
+            run_id=req.run_id,
+            model_type=req.model_type,
+            hidden_dim=req.hidden_dim,
+            embed_dim=req.embed_dim,
+            account_token=req.account_token,
+        )
+        ctx = _get_live_context(score_req)
+        tok_map: dict[str, int] = ctx["tok_map"]
+        node_idx = tok_map.get(req.account_token)
+        if node_idx is None:
+            raise HTTPException(status_code=404, detail=f"Token not owned by {resolved_bank_id}")
+
+        scaler_path = resolved_shard_dir / "scaler_stats.json"
+        scaler = json.loads(scaler_path.read_text(encoding="utf-8"))
+
+        x_mat: torch.Tensor = ctx["x"]
+        neighbors = ctx["adj_in"][node_idx][:32]
+        sub_nodes = [node_idx, *neighbors]
+        local_pos = {g_id: l_id for l_id, g_id in enumerate(sub_nodes)}
+        sub_x = x_mat[sub_nodes]
+        if neighbors:
+            src_l = [local_pos[nb] for nb in neighbors]
+            dst_l = [0] * len(neighbors)
+            sub_ei = torch.tensor([src_l, dst_l], dtype=torch.long)
+        else:
+            sub_ei = torch.zeros((2, 0), dtype=torch.long)
+
+        expl = explain_node_ego(
+            model=ctx["model"],
+            sub_x=sub_x,
+            sub_ei=sub_ei,
+            feature_names=scaler["feature_names"],
+            scaler_mean=scaler["mean"],
+            scaler_std=scaler["std"],
+        )
+        expl["bank_id"] = resolved_bank_id
+        expl["token"] = req.account_token
+        return expl
+
+    @app.post("/accounts/{token}/reveal")
+    def reveal_account(token: str) -> dict[str, str]:
+        priv_path = resolved_shard_dir / "accounts_private.json"
+        if not priv_path.exists():
+            raise HTTPException(status_code=404, detail="Private account mapping not found")
+        if "priv_map" not in state:
+            priv = json.loads(priv_path.read_text(encoding="utf-8"))
+            state["priv_map"] = dict(zip(priv["tokens"], priv["accounts"], strict=True))
+        raw_id = state["priv_map"].get(token)
+        if raw_id is None:
+            raise HTTPException(status_code=404, detail=f"Token {token} not owned by {resolved_bank_id}")
+        return {"token": token, "bank_id": resolved_bank_id, "raw_account_id": str(raw_id)}
+
+    def _adv_to_dict(row: AdvisoryRow) -> dict[str, Any]:
+        return {
+            "advisory_id": row.advisory_id,
+            "ring_id": row.ring_id,
+            "bank_id": row.bank_id,
+            "accounts": json.loads(row.accounts_json),
+            "confidence": row.confidence,
+            "amount_at_risk": row.amount_at_risk,
+            "reason_codes": json.loads(row.reason_codes_json),
+            "note": row.note,
+            "status": row.status,
+            "created_at": row.created_at,
+            "updated_at": row.updated_at,
+        }
+
+    @app.post("/advisories")
+    def create_advisory(req: CreateAdvisoryRequest) -> dict[str, Any]:
+        now = datetime.now(UTC).isoformat()
+        adv_id = req.advisory_id or f"adv_{resolved_bank_id}_{uuid.uuid4().hex[:8]}"
+        with bank_session() as db:
+            row = AdvisoryRow(
+                advisory_id=adv_id,
+                ring_id=req.ring_id,
+                bank_id=resolved_bank_id,
+                accounts_json=json.dumps(req.accounts),
+                confidence=req.confidence,
+                amount_at_risk=req.amount_at_risk,
+                reason_codes_json=json.dumps(req.reason_codes),
+                note=req.note,
+                status="PENDING",
+                created_at=now,
+                updated_at=now,
+            )
+            db.add(row)
+            db.commit()
+            db.refresh(row)
+            return _adv_to_dict(row)
+
+    @app.get("/advisories")
+    def list_advisories() -> list[dict[str, Any]]:
+        with bank_session() as db:
+            rows = db.execute(
+                select(AdvisoryRow).order_by(AdvisoryRow.created_at.desc())
+            ).scalars().all()
+            return [_adv_to_dict(r) for r in rows]
+
+    @app.patch("/advisories/{advisory_id}")
+    def update_advisory(advisory_id: str, req: UpdateAdvisoryRequest) -> dict[str, Any]:
+        target_status = req.status.upper()
+        with bank_session() as db:
+            row = db.get(AdvisoryRow, advisory_id)
+            if row is None:
+                raise HTTPException(status_code=404, detail=f"Advisory not found: {advisory_id}")
+            allowed = ALLOWED_ADVISORY_TRANSITIONS.get(row.status, set())
+            if target_status not in allowed:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Illegal advisory transition {row.status} -> {target_status}",
+                )
+            row.status = target_status
+            if req.note is not None:
+                row.note = req.note
+            row.updated_at = datetime.now(UTC).isoformat()
+            db.commit()
+            db.refresh(row)
+            return _adv_to_dict(row)
 
     @app.post("/evaluate")
     def evaluate(req: EvaluateRequest) -> dict[str, Any]:

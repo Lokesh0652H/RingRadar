@@ -31,8 +31,24 @@ from ml.logging_setup import setup_logging
 from ml.models.gnn import RingRadarGNN
 from ml.privacy.dp import RDPAccountant, calibrate_noise_multiplier
 from ml.seed import set_seed
+from services.coordinator.audit import AuditStore
 from services.coordinator.store import CoordinatorStore
 from services.stream.replay import ReplayController
+
+
+class FreezeRequest(BaseModel):
+    """Optional note when generating freeze recommendations for a ring."""
+
+    note: str = ""
+    run_id: str = "bee_eps8_42"
+
+
+class AdvisoryPatchRequest(BaseModel):
+    """Forward advisory status update to the owning bank."""
+
+    bank_id: str | None = None
+    status: str
+    note: str | None = None
 
 
 class StreamStartRequest(BaseModel):
@@ -102,8 +118,19 @@ def create_coordinator_app(
     )
     resolved_runs_dir = runs_dir or (ROOT_DIR / "artifacts" / "runs")
     store = CoordinatorStore(resolved_db)
+    audit_store = AuditStore(resolved_db)
     cancelled_runs: set[str] = set()
     replay = ReplayController(bank_urls=resolved_banks, store=store)
+
+    def _lookup_token_bank(token: str) -> str | None:
+        tok_dir_path = ROOT_DIR / "data" / "processed" / "token_directory.json"
+        if tok_dir_path.exists():
+            if not hasattr(app.state, "token_dir"):
+                app.state.token_dir = json.loads(tok_dir_path.read_text(encoding="utf-8"))
+            found = app.state.token_dir.get(token)
+            if found is not None:
+                return str(found)
+        return None
 
     app = FastAPI(title="RingRadar Coordinator", version="0.1.0")
 
@@ -493,6 +520,153 @@ def create_coordinator_app(
                 await websocket.receive_text()
         except WebSocketDisconnect:
             replay.ws_clients.discard(websocket)
+
+    @app.get("/accounts/{token}")
+    async def get_account_profile(token: str, run_id: str = "bee_eps8_42") -> dict[str, Any]:
+        bank_id = _lookup_token_bank(token)
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            if bank_id and bank_id in resolved_banks:
+                resp = await client.post(
+                    f"{resolved_banks[bank_id]}/explain",
+                    json={"run_id": run_id, "account_token": token},
+                )
+                if resp.status_code == 200:
+                    data: dict[str, Any] = resp.json()
+                    return data
+            for bid, url in resolved_banks.items():
+                resp = await client.post(f"{url}/explain", json={"run_id": run_id, "account_token": token})
+                if resp.status_code == 200:
+                    data = resp.json()
+                    data["bank_id"] = bid
+                    return data
+        raise HTTPException(status_code=404, detail=f"Account token not found: {token}")
+
+    @app.post("/accounts/{token}/reveal")
+    async def reveal_account(token: str, actor: str = "investigator") -> dict[str, Any]:
+        bank_id = _lookup_token_bank(token)
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            if bank_id and bank_id in resolved_banks:
+                resp = await client.post(f"{resolved_banks[bank_id]}/accounts/{token}/reveal")
+                if resp.status_code == 200:
+                    res: dict[str, Any] = resp.json()
+                    audit_store.append(
+                        actor=actor,
+                        action="ACCOUNT_REVEAL",
+                        target=token,
+                        details={"bank_id": bank_id},
+                    )
+                    return res
+            for bid, url in resolved_banks.items():
+                resp = await client.post(f"{url}/accounts/{token}/reveal")
+                if resp.status_code == 200:
+                    res = resp.json()
+                    audit_store.append(
+                        actor=actor,
+                        action="ACCOUNT_REVEAL",
+                        target=token,
+                        details={"bank_id": bid},
+                    )
+                    return res
+        raise HTTPException(status_code=404, detail=f"Account token not found: {token}")
+
+    @app.post("/rings/{ring_id}/freeze-recommendation")
+    async def freeze_recommendation(ring_id: str, req: FreezeRequest) -> dict[str, Any]:
+        ring = store.get_ring(ring_id)
+        if ring is None:
+            raise HTTPException(status_code=404, detail=f"Ring not found: {ring_id}")
+
+        node_banks: dict[str, str] = ring.get("node_banks", {})
+        by_bank: dict[str, list[str]] = {}
+        for tok in ring.get("accounts", []):
+            bid = node_banks.get(tok) or _lookup_token_bank(tok) or "bank_0"
+            by_bank.setdefault(bid, []).append(tok)
+
+        created: list[dict[str, Any]] = []
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            for bid, accts in by_bank.items():
+                url = resolved_banks.get(bid)
+                if not url:
+                    continue
+                # Fetch reason codes for the first account at this bank
+                reasons: list[dict[str, Any]] = []
+                expl_resp = await client.post(
+                    f"{url}/explain",
+                    json={"run_id": req.run_id, "account_token": accts[0]},
+                )
+                if expl_resp.status_code == 200:
+                    reasons = expl_resp.json().get("reason_codes", [])
+
+                adv_resp = await client.post(
+                    f"{url}/advisories",
+                    json={
+                        "ring_id": ring_id,
+                        "accounts": accts,
+                        "confidence": float(ring["ring_score"]),
+                        "amount_at_risk": float(ring["amount_at_risk"]),
+                        "reason_codes": reasons,
+                        "note": req.note,
+                    },
+                )
+                adv_resp.raise_for_status()
+                adv_data = adv_resp.json()
+                created.append(adv_data)
+                audit_store.append(
+                    actor="investigator",
+                    action="FREEZE_RECOMMENDATION_CREATED",
+                    target=adv_data["advisory_id"],
+                    details={"ring_id": ring_id, "bank_id": bid, "accounts": accts},
+                )
+
+        return {"ring_id": ring_id, "advisories": created}
+
+    @app.get("/advisories")
+    async def list_all_advisories(bank_id: str | None = None) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            for bid, url in resolved_banks.items():
+                if bank_id and bid != bank_id:
+                    continue
+                try:
+                    r = await client.get(f"{url}/advisories")
+                    if r.status_code == 200:
+                        out.extend(r.json())
+                except Exception:
+                    pass
+        return sorted(out, key=lambda d: str(d.get("created_at", "")), reverse=True)
+
+    @app.patch("/advisories/{advisory_id}")
+    async def patch_advisory(advisory_id: str, req: AdvisoryPatchRequest) -> dict[str, Any]:
+        targets = (
+            {req.bank_id: resolved_banks[req.bank_id]}
+            if req.bank_id and req.bank_id in resolved_banks
+            else resolved_banks
+        )
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            for bid, url in targets.items():
+                r = await client.patch(
+                    f"{url}/advisories/{advisory_id}",
+                    json={"status": req.status, "note": req.note},
+                )
+                if r.status_code == 200:
+                    updated: dict[str, Any] = r.json()
+                    audit_store.append(
+                        actor=bid,
+                        action="ADVISORY_STATE_CHANGE",
+                        target=advisory_id,
+                        details={"status": updated["status"]},
+                    )
+                    return updated
+                if r.status_code == 409:
+                    raise HTTPException(status_code=409, detail=r.json().get("detail", "Illegal transition"))
+        raise HTTPException(status_code=404, detail=f"Advisory not found: {advisory_id}")
+
+    @app.get("/audit")
+    def get_audit(limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
+        return audit_store.list_entries(limit=limit, offset=offset)
+
+    @app.get("/audit/verify")
+    def verify_audit() -> dict[str, Any]:
+        return audit_store.verify_chain()
 
     return app
 

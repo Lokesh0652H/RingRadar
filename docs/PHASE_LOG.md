@@ -10,7 +10,7 @@
 | 5 | Boundary Embedding Exchange + differential privacy | PASSED | 2027-01-01 | `phase-5-passed` |
 | 6 | Benchmark, ablations and privacy-leakage attacks | PASSED | 2027-01-01 | `phase-6-passed` |
 | 7 | Live detection engine and ring assembly | PASSED | 2027-01-01 | `phase-7-passed` |
-| 8 | Explainability, freeze advisories, audit log | NOT_STARTED | - | - |
+| 8 | Explainability, freeze advisories, audit log | PASSED | 2027-01-01 | `phase-8-passed` |
 | 9 | Frontend, page by page | NOT_STARTED | - | - |
 | 10 | Hardening, docs and final acceptance | NOT_STARTED | - | - |
 
@@ -233,4 +233,27 @@
   - Timestamp ordering, toy-graph ring assembly, and SQLite restart persistence verified.
   - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 35 source files`
   - `test`: `pytest tests` -> `28 passed in 21.36s`
+  - Stub scan: 0 stubs outside `tests/`
+
+---
+
+## Phase 8: Explainability, freeze advisories, audit log
+
+### Plan
+1. Implement `ml/explain/explainer.py` with Gradient $\times$ Input feature attributions on the 1-hop ego-subgraph, top influential edges, and behavioural reason codes derived from unscaled observed-window statistics.
+2. Implement `services/coordinator/audit.py` with append-only SHA-256 hash-chained SQLite audit log and `verify_chain()` integrity checker.
+3. Add bank-side SQLite `advisories` table with strict state machine (`PENDING -> ACKNOWLEDGED -> FROZEN | REJECTED`), `POST /accounts/{token}/reveal` (bank-scoped), and `POST /explain` to `services/bank/app.py`.
+4. Wire `/accounts/{token}`, `/accounts/{token}/reveal`, `/rings/{id}/freeze-recommendation`, `/advisories`, `/advisories/{id}`, `/audit`, and `/audit/verify` in `services/coordinator/app.py`.
+5. Add Gate 8 tests (20-account raw-window recomputation spot-check, top-feature vs random-feature ablation sanity test, advisory illegal transition rejection, audit tamper detection, bank-scoped reveal audit), commit, tag, and push.
+
+### Result
+- **Status:** PASSED (2027-01-01)
+- **Files created/updated:** `ml/explain/explainer.py`, `services/coordinator/audit.py`, `services/bank/app.py`, `services/coordinator/app.py`, `tests/test_phase8_explain_audit.py`.
+- **Gate 8 output:**
+  - 20-account explanation spot-check on `bank_0`: raw-window recomputed features match `/explain` output; attribution ablation sanity: `mean_top_delta=0.0931` vs `mean_rand_delta=0.0363`.
+  - Advisory state machine: `PENDING -> ACKNOWLEDGED -> FROZEN` verified; illegal transitions return HTTP 409.
+  - Audit hash chain: `verify_chain()` passes on clean log and detects single-row tampering (`broken_at_id=2`).
+  - Bank-scoped reveal: succeeds only at owning bank (404 elsewhere).
+  - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 37 source files`
+  - `test`: `pytest tests` -> `32 passed in 23.87s`
   - Stub scan: 0 stubs outside `tests/`
