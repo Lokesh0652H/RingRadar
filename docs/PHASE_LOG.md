@@ -299,3 +299,25 @@
   - `lint`: `ruff check` -> `All checks passed!`; `mypy ml services` -> `Success: no issues found in 38 source files`
   - `test`: `pytest tests` -> `32 passed in 17.77s`
   - Stub scan: 0 stubs outside `tests/`
+
+---
+
+## UI-1: Foundation (Tokens, Fonts, Bento Shell, `/design`)
+
+### Plan
+1. Install `@fontsource/manrope`, `@fontsource/jetbrains-mono`, and `framer-motion` in `frontend/`.
+2. Create `frontend/src/styles/tokens.css` (light + dark CSS variables, brand orange `#F2552C`, crimson threat `#E5304A`, bank identity colours `bank_0..bank_5`, dark Stage tokens) and `frontend/src/styles/global.css`.
+3. Create `frontend/src/hooks/useTheme.ts`, `frontend/src/components/CommandPalette.tsx`, and redesign `frontend/src/components/Layout.tsx` (inset `--shell`, pill top nav, floating left icon rail, health popover, notifications bell, Framer Motion transitions).
+4. Add `/design` route (`frontend/src/pages/DesignSystemPage.tsx`) and token lint script (`scripts/check_ui_tokens.py`).
+5. Capture Playwright screenshots in light and dark themes at 1440×900, 1920×1080, and 1280×720, critique and refine, then commit, tag `ui-1-passed`, and push.
+
+### Result (UI-1)
+- **Status:** PASSED (2027-01-01)
+- **Critique & fixes:**
+  1. Theme toggle state wasn't shared across `Layout` and `DesignSystemPage`; moved to React `ThemeProvider` context in `frontend/src/hooks/useTheme.tsx`.
+  2. Strengthened `--stage-line` in dark mode so the Stage border stands out cleanly against `--shell`.
+  3. Tightened top pill nav padding (`px-3.5`) so `1280×720` stays on one single header row.
+- **Gate UI-1:**
+  - `scripts/check_ui_tokens.py`: PASSED (0 raw hex colours or `<12px` font sizes outside `styles/`).
+  - `npm run build`: `✓ built in 16.22s` (Manrope + JetBrains Mono self-hosted).
+  - `scripts/capture_ui1.mjs`: 6 screenshots (`1440×900`, `1920×1080`, `1280×720` in light & dark) captured with 0 console errors.
