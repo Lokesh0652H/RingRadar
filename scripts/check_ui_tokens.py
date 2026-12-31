@@ -16,15 +16,7 @@ SUB12_RE = re.compile(r"text-\[(\d+)px\]")
 
 def check_ui_tokens(strict_all: bool = False) -> list[str]:
     errors: list[str] = []
-    legacy_pages = {
-        "AuditPage.tsx",
-        "BankConsolePage.tsx",
-        "DataPage.tsx",
-        "PrivacyPage.tsx",
-        "SettingsPage.tsx",
-        "TrainingPage.tsx",
-        "StateBox.tsx",
-    }
+    legacy_pages: set[str] = set()
     for path in sorted(SRC_DIR.rglob("*")):
         if not path.is_file() or path.suffix not in {".ts", ".tsx", ".css"}:
             continue

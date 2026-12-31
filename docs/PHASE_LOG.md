@@ -395,3 +395,20 @@
   1. On `BenchmarkPage`, `inf` label on the Privacy–Utility X-axis was clipped and `PR-AUC` (0.02–0.04) was flattened by sharing a Y-axis with `AUC-ROC` (0.72–0.77); added `padding={{ left: 12, right: 16 }}` and dual Y-axes (`yAxisId="left"` / `yAxisId="right"`).
   2. Verified Overview 12-col bento (`0.0420` HeroTile, `20.4ms` latency, `8.0` ε, `86.4%` cross-bank share, hatched-vs-solid chart, pipeline stepper, recent activity DataTable, and 280px dark Stage preview) in light & dark themes.
 - **Gate UI-5:** `scripts/check_ui_tokens.py` PASSED, `npm run build` PASSED, `scripts/capture_ui5.mjs` PASSED (0 console errors).
+
+---
+
+## UI-6: Remaining Pages (Privacy Lab, Data & Banks, Training Lab, Bank Console, Audit, Settings)
+
+### Plan
+1. Redesign `PrivacyPage.tsx`, `DataPage.tsx`, `TrainingPage.tsx`, `BankConsolePage.tsx`, `AuditPage.tsx`, and `SettingsPage.tsx` using the UI-1/UI-2/UI-3 design system, `ChartTheme`, `Stage`, and zero raw hex colours or `<12px` text.
+2. Delete legacy `frontend/src/components/StateBox.tsx` and clear `legacy_pages` in `scripts/check_ui_tokens.py` so `--strict-all` passes across 100% of `frontend/src/`.
+3. Capture Playwright screenshots of all 6 pages in light & dark themes (`1440x900`, `1920x1080`, `1280x720`), critique, refine, commit, tag `ui-6-passed`, and push.
+
+### Result (UI-6)
+- **Status:** PASSED (2027-01-01)
+- **Files updated/removed:** `frontend/src/pages/{PrivacyPage,DataPage,TrainingPage,BankConsolePage,AuditPage,SettingsPage}.tsx`, `scripts/check_ui_tokens.py`, `scripts/capture_ui6.mjs`, deleted `frontend/src/components/StateBox.tsx`.
+- **Critique & fixes:**
+  1. `BankConsolePage` initially queried `/radar/state` (404) instead of `/rings?limit=50`; fixed the endpoint so the `"What bank_0 can see"` dark `Stage` renders live cross-bank rings touching `bank_0`, and fixed singular/plural `"1 advisory"`.
+  2. `DataPage` `"Inter-Bank vs Intra-Bank Edges"` chart had raw 7-digit Y-axis labels (`6000000`); added `tickFormatter` (`M`/`k`) for clean tabular axis labels.
+- **Gate UI-6:** `scripts/check_ui_tokens.py --strict-all` PASSED across 100% of `frontend/src/`, `npm run build` PASSED, `scripts/capture_ui6.mjs` PASSED (0 console/page errors).

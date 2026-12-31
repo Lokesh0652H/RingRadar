@@ -1,7 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import { CheckCircle2, Eye, FileCheck2, Lock, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { apiFetch } from "../api";
-import { EmptyState, ErrorState, LoadingState } from "../components/StateBox";
+import { CopyableToken, StatusPill } from "../components/ui/Badges";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { EmptyState, ErrorState, Skeleton } from "../components/ui/Controls";
+import { ColumnDef, DataTable } from "../components/ui/DataTable";
 
 interface AuditEntry {
   id: number;
@@ -13,83 +18,144 @@ interface AuditEntry {
   entry_hash: string;
 }
 
+function actionIcon(action: string) {
+  if (action.includes("REVEAL")) return <Eye className="h-3.5 w-3.5 text-[var(--accent)]" />;
+  if (action.includes("FREEZE") || action.includes("FROZEN"))
+    return <Lock className="h-3.5 w-3.5 text-[var(--crimson)]" />;
+  return <FileCheck2 className="h-3.5 w-3.5 text-[var(--teal)]" />;
+}
+
 export function AuditPage() {
   const [verifyRes, setVerifyRes] = useState<{ valid: boolean; entries: number } | null>(null);
+  const [verifying, setVerifying] = useState(false);
+
   const q = useQuery({
     queryKey: ["audit"],
     queryFn: () => apiFetch<AuditEntry[]>("/audit?limit=100"),
   });
 
   async function handleVerify() {
-    const res = await apiFetch<{ valid: boolean; entries: number }>("/audit/verify");
-    setVerifyRes(res);
+    setVerifying(true);
+    try {
+      const res = await apiFetch<{ valid: boolean; entries: number }>("/audit/verify");
+      setVerifyRes(res);
+    } finally {
+      setVerifying(false);
+    }
   }
 
-  if (q.isLoading) return <LoadingState message="Loading audit log..." />;
-  if (q.error) return <ErrorState error={q.error} />;
+  const columns: ColumnDef<AuditEntry>[] = [
+    {
+      key: "id",
+      header: "ID",
+      align: "right",
+      render: (e) => <span className="font-mono text-xs tabular-nums text-[var(--ink-3)]">#{e.id}</span>,
+    },
+    {
+      key: "action",
+      header: "Event",
+      render: (e) => (
+        <div className="flex items-center gap-2">
+          {actionIcon(e.action)}
+          <StatusPill
+            label={e.action}
+            tone={e.action.includes("FREEZE") ? "danger" : e.action.includes("REVEAL") ? "pending" : "info"}
+          />
+        </div>
+      ),
+    },
+    {
+      key: "actor",
+      header: "Actor",
+      render: (e) => <span className="text-sm font-medium text-[var(--ink)]">{e.actor}</span>,
+    },
+    {
+      key: "target",
+      header: "Target",
+      render: (e) => <CopyableToken token={e.target} />,
+    },
+    {
+      key: "hash",
+      header: "Chain Hash",
+      render: (e) => <CopyableToken token={e.entry_hash} />,
+    },
+    {
+      key: "time",
+      header: "Timestamp (UTC)",
+      align: "right",
+      render: (e) => <span className="font-mono text-xs tabular-nums text-[var(--ink-2)]">{e.timestamp_utc}</span>,
+    },
+  ];
+
+  if (q.isLoading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-96 w-full" />
+      </div>
+    );
+  }
+
+  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
 
   const entries = q.data || [];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-white">Append-Only Audit Log</h1>
-          <p className="text-sm text-slate-400">
-            SHA-256 hash-chained log of account reveals, freeze recommendations, and bank actions.
+          <h1 className="page-title">Audit Log</h1>
+          <p className="mt-1 text-[15px] text-[var(--ink-2)]">
+            SHA-256 hash-chained record of account reveals, freeze recommendations, and bank decisions.
           </p>
         </div>
-        <button
-          onClick={handleVerify}
-          className="rounded-md bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-500"
-        >
+        <Button variant="primary" loading={verifying} onClick={handleVerify}>
+          <CheckCircle2 className="h-4 w-4" />
           Verify chain integrity
-        </button>
+        </Button>
       </div>
 
       {verifyRes && (
         <div
-          className={`rounded-lg border p-3 text-xs font-medium ${
+          className={`bento-card flex items-center gap-3 p-4 text-sm font-semibold ${
             verifyRes.valid
-              ? "border-emerald-700 bg-emerald-950/40 text-emerald-300"
-              : "border-rose-700 bg-rose-950/40 text-rose-300"
+              ? "border-[var(--teal)]/40 bg-[var(--teal-soft)] text-[var(--teal)]"
+              : "border-[var(--crimson)]/40 bg-[var(--crimson-soft)] text-[var(--crimson)]"
           }`}
         >
-          {verifyRes.valid
-            ? `Chain integrity VERIFIED across ${verifyRes.entries} entries.`
-            : `Chain integrity FAILED!`}
+          {verifyRes.valid ? (
+            <CheckCircle2 className="h-5 w-5 shrink-0" />
+          ) : (
+            <ShieldAlert className="h-5 w-5 shrink-0" />
+          )}
+          <span>
+            {verifyRes.valid
+              ? `Chain integrity VERIFIED across ${verifyRes.entries} hash-chained entries.`
+              : "Chain integrity FAILED — hash mismatch detected!"}
+          </span>
         </div>
       )}
 
       {entries.length === 0 ? (
-        <EmptyState title="No audit entries recorded yet." />
+        <EmptyState
+          icon={<FileCheck2 className="h-6 w-6" />}
+          message="No audit entries recorded yet. Account reveals and freeze advisories will appear here."
+        />
       ) : (
-        <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-4 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 text-slate-400">
-              <tr>
-                <th className="py-2">ID</th>
-                <th className="py-2">Timestamp</th>
-                <th className="py-2">Actor</th>
-                <th className="py-2">Action</th>
-                <th className="py-2">Target</th>
-                <th className="py-2">Hash</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((e) => (
-                <tr key={e.id} className="border-b border-slate-800/50">
-                  <td className="py-2">{e.id}</td>
-                  <td className="py-2 font-mono text-slate-400">{e.timestamp_utc}</td>
-                  <td className="py-2">{e.actor}</td>
-                  <td className="py-2 font-mono text-emerald-300">{e.action}</td>
-                  <td className="py-2 font-mono">{e.target}</td>
-                  <td className="py-2 font-mono text-slate-500">{e.entry_hash.slice(0, 16)}...</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Card title="Chained Audit Events" subtitle={`Showing latest ${entries.length} entries`}>
+          <DataTable
+            data={entries}
+            columns={columns}
+            rowKey={(e) => String(e.id)}
+            searchable
+            searchPlaceholder="Search actor, action, or target..."
+            searchFilter={(e, qStr) =>
+              e.actor.toLowerCase().includes(qStr) ||
+              e.action.toLowerCase().includes(qStr) ||
+              e.target.toLowerCase().includes(qStr)
+            }
+          />
+        </Card>
       )}
     </div>
   );
