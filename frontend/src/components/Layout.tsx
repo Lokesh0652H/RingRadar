@@ -114,10 +114,10 @@ export function Layout() {
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
-              aria-label="Command palette"
               className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--card)] px-3 py-2 text-[13px] text-[var(--ink-2)] shadow-[var(--shadow-card)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
             >
               <Search className="h-4 w-4" />
+              <span className="sr-only">Command palette </span>
               <span className="hidden sm:inline font-mono text-[12px]">⌘K</span>
             </button>
 

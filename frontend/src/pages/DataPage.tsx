@@ -279,7 +279,7 @@ export function DataPage() {
           title="Real CSV Schema Preview"
           subtitle="First 20 rows from the verified transaction log"
         >
-          <div className="max-h-72 overflow-auto rounded-2xl border border-[var(--line)]">
+          <div tabIndex={0} className="max-h-72 overflow-auto rounded-2xl border border-[var(--line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
             <table className="w-full border-collapse text-left text-xs">
               <thead className="sticky top-0 bg-[var(--card-muted)] text-[var(--ink-2)]">
                 <tr>

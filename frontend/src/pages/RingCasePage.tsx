@@ -207,7 +207,7 @@ export function RingCasePage() {
         </Card>
 
         <Card className="lg:col-span-5" title="Chronological Hop Timeline" subtitle="Time deltas between transfers">
-          <div className="max-h-[380px] space-y-3 overflow-y-auto pr-1">
+          <div tabIndex={0} className="max-h-[380px] space-y-3 overflow-y-auto pr-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
             {ring.edges.map((e, idx) => {
               const prevTs = idx > 0 ? ring.edges[idx - 1].timestamp_sec : e.timestamp_sec;
               const deltaSec = Math.max(0, e.timestamp_sec - prevTs);
@@ -259,7 +259,7 @@ export function RingCasePage() {
                     <BankChip bankId={bank} />
                     <ScoreBar score={score} threshold={0.35} />
                     {revealedIds[tok] && (
-                      <span className="rounded-full bg-[var(--warning-soft)] px-2.5 py-0.5 font-mono text-[12px] font-semibold text-[var(--warning)]">
+                      <span className="rounded-full bg-[var(--warning-soft)] px-2.5 py-0.5 font-mono text-[12px] font-semibold text-[var(--warning-ink)]">
                         Raw ID: {revealedIds[tok]}
                       </span>
                     )}
@@ -285,7 +285,7 @@ export function RingCasePage() {
                       <div className="text-[12px] font-semibold text-[var(--ink-2)]">Behavioural Reason Codes</div>
                       {explQ.data.reason_codes.map((rc) => (
                         <div key={rc.code} className="rounded-xl bg-[var(--card)] p-3 text-[13px] border border-[var(--line)]">
-                          <div className="font-mono text-[12px] font-semibold text-[var(--crimson)]">{rc.code}</div>
+                          <div className="font-mono text-[12px] font-semibold text-[var(--crimson-ink)]">{rc.code}</div>
                           <div className="mt-0.5 text-[var(--ink)]">{rc.summary}</div>
                         </div>
                       ))}

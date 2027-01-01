@@ -89,7 +89,7 @@ export function BenchmarkPage() {
       render: (g) => {
         const isBest = Math.abs(g.metrics.auc_roc.mean - bestAuc) < 1e-4;
         return (
-          <span className={`font-mono ${isBest ? "font-bold text-[var(--teal)]" : "text-[var(--ink)]"}`}>
+          <span className={`font-mono ${isBest ? "font-bold text-[var(--teal-ink)]" : "text-[var(--ink)]"}`}>
             {g.metrics.auc_roc.mean.toFixed(4)} <span className="text-[var(--ink-3)]">± {g.metrics.auc_roc.std.toFixed(4)}</span>
           </span>
         );
@@ -102,7 +102,7 @@ export function BenchmarkPage() {
       render: (g) => {
         const isBest = Math.abs(g.metrics.pr_auc.mean - bestPr) < 1e-4;
         return (
-          <span className={`font-mono ${isBest ? "font-bold text-[var(--teal)]" : "text-[var(--ink)]"}`}>
+          <span className={`font-mono ${isBest ? "font-bold text-[var(--teal-ink)]" : "text-[var(--ink)]"}`}>
             {g.metrics.pr_auc.mean.toFixed(4)} <span className="text-[var(--ink-3)]">± {g.metrics.pr_auc.std.toFixed(4)}</span>
           </span>
         );
@@ -115,7 +115,7 @@ export function BenchmarkPage() {
       render: (g) => {
         const isBest = Math.abs(g.metrics.p_at_r10.mean - bestP10) < 1e-4;
         return (
-          <span className={`font-mono ${isBest ? "font-bold text-[var(--teal)]" : "text-[var(--ink)]"}`}>
+          <span className={`font-mono ${isBest ? "font-bold text-[var(--teal-ink)]" : "text-[var(--ink)]"}`}>
             {g.metrics.p_at_r10.mean.toFixed(4)} <span className="text-[var(--ink-3)]">± {g.metrics.p_at_r10.std.toFixed(4)}</span>
           </span>
         );

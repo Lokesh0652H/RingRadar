@@ -261,6 +261,10 @@ export function NetworkCanvas({
       }
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (offscreen.width === 0 || offscreen.height === 0) {
+        rafId = requestAnimationFrame(draw);
+        return;
+      }
       ctx.drawImage(offscreen, 0, 0);
 
       const autoFit = Math.min(w, h) / 760;

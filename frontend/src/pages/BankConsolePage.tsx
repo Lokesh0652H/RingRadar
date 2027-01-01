@@ -215,7 +215,7 @@ export function BankConsolePage() {
                         <button
                           type="button"
                           onClick={() => navigate(`/cases/${a.ring_id}`)}
-                          className="font-mono text-xs font-semibold text-[var(--accent)] hover:underline"
+                          className="font-mono text-xs font-semibold text-[var(--accent-ink)] hover:underline"
                         >
                           Ring {a.ring_id}
                         </button>

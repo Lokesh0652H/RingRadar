@@ -25,7 +25,7 @@ export function Card({
             <div className="flex items-center gap-2.5">
               {title && <h2 className="text-[16px] font-bold tracking-tight text-[var(--ink)]">{title}</h2>}
               {live && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--crimson-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--crimson)]">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--crimson-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--crimson-ink)]">
                   <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--crimson)]" />
                   LIVE
                 </span>
@@ -103,9 +103,9 @@ export function StatTile({
 }) {
   const toneClass =
     deltaTone === "good"
-      ? "bg-[var(--teal-soft)] text-[var(--teal)]"
+      ? "bg-[var(--teal-soft)] text-[var(--teal-ink)]"
       : deltaTone === "bad"
-        ? "bg-[var(--crimson-soft)] text-[var(--crimson)]"
+        ? "bg-[var(--crimson-soft)] text-[var(--crimson-ink)]"
         : "bg-[var(--card-muted)] text-[var(--ink-2)]";
 
   return (

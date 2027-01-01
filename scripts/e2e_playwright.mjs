@@ -19,7 +19,7 @@ async function main() {
   // 1. Overview
   await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded" });
   try {
-    await page.waitForSelector("text=RingRadar Operations Overview", { timeout: 15000 });
+    await page.waitForSelector('text="Cross-bank detection"', { timeout: 15000 });
   } catch (e) {
     console.error("BODY TEXT:", await page.textContent("body"));
     console.error("CONSOLE ERRORS:", consoleErrors);
@@ -29,7 +29,7 @@ async function main() {
 
   // 2. Data & Banks
   await page.goto(`${BASE_URL}/data`, { waitUntil: "networkidle" });
-  await page.waitForSelector("text=Data & Bank Partitions");
+  await page.waitForSelector('text="Data & Banks"');
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, "data.png"), fullPage: true });
 
   // 3. Training Lab
@@ -39,7 +39,7 @@ async function main() {
 
   // 4. Live Radar
   await page.goto(`${BASE_URL}/radar`, { waitUntil: "networkidle" });
-  await page.waitForSelector("text=Live Cross-Bank Radar");
+  await page.waitForSelector('text="Cross-bank radar"');
   await page.waitForSelector("text=Alert Feed");
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, "radar.png"), fullPage: true });
 
@@ -47,7 +47,7 @@ async function main() {
   const ringLink = page.locator("a[href^='/rings/']").first();
   if ((await ringLink.count()) > 0) {
     await ringLink.click();
-    await page.waitForSelector("text=Investigator Case:");
+    await page.waitForSelector('text="Investigator Case View"');
     // Exercise Why flagged + Reveal + Freeze recommendation
     await page.locator("button:has-text('Why flagged')").first().click();
     await page.locator("button:has-text('Reveal at owning bank')").first().click();
@@ -76,17 +76,17 @@ async function main() {
 
   // 6. Benchmark
   await page.goto(`${BASE_URL}/benchmark`, { waitUntil: "networkidle" });
-  await page.waitForSelector("text=Benchmark & Ablations");
+  await page.waitForSelector('text="Benchmark"');
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, "benchmark.png"), fullPage: true });
 
   // 7. Privacy Lab
   await page.goto(`${BASE_URL}/privacy`, { waitUntil: "networkidle" });
-  await page.waitForSelector("text=Privacy Lab & Leakage Attacks");
+  await page.waitForSelector('text="Privacy Lab"');
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, "privacy.png"), fullPage: true });
 
   // 8. Audit Log -> Verify chain integrity
   await page.goto(`${BASE_URL}/audit`, { waitUntil: "networkidle" });
-  await page.waitForSelector("text=Append-Only Audit Log");
+  await page.waitForSelector('text="Audit Log"');
   await page.locator("button:has-text('Verify chain integrity')").click();
   await page.waitForSelector("text=Chain integrity VERIFIED");
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, "audit.png"), fullPage: true });

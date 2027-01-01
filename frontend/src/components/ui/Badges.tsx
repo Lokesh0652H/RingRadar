@@ -5,10 +5,10 @@ type StatusTone = "ok" | "pending" | "danger" | "info" | "neutral";
 
 export function StatusPill({ label, tone = "neutral" }: { label: string; tone?: StatusTone }) {
   const styles: Record<StatusTone, { bg: string; dot: string; text: string }> = {
-    ok: { bg: "bg-[var(--teal-soft)]", dot: "bg-[var(--teal)]", text: "text-[var(--teal)]" },
-    pending: { bg: "bg-[var(--warning-soft)]", dot: "bg-[var(--warning)]", text: "text-[var(--warning)]" },
-    danger: { bg: "bg-[var(--crimson-soft)]", dot: "bg-[var(--crimson)]", text: "text-[var(--crimson)]" },
-    info: { bg: "bg-[var(--info-soft)]", dot: "bg-[var(--info)]", text: "text-[var(--info)]" },
+    ok: { bg: "bg-[var(--teal-soft)]", dot: "bg-[var(--teal)]", text: "text-[var(--teal-ink)]" },
+    pending: { bg: "bg-[var(--warning-soft)]", dot: "bg-[var(--warning)]", text: "text-[var(--warning-ink)]" },
+    danger: { bg: "bg-[var(--crimson-soft)]", dot: "bg-[var(--crimson)]", text: "text-[var(--crimson-ink)]" },
+    info: { bg: "bg-[var(--info-soft)]", dot: "bg-[var(--info)]", text: "text-[var(--info-ink)]" },
     neutral: { bg: "bg-[var(--card-muted)]", dot: "bg-[var(--ink-3)]", text: "text-[var(--ink-2)]" },
   };
   const s = styles[tone];

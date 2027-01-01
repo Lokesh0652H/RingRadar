@@ -17,11 +17,11 @@ export function Button({
 }) {
   const variantStyles: Record<ButtonVariant, string> = {
     primary: "bg-[var(--action-bg)] text-[var(--action-ink)] hover:bg-[var(--action-hover)]",
-    accent: "bg-[var(--accent)] text-white hover:opacity-90",
+    accent: "bg-[var(--accent-btn)] text-white hover:opacity-90",
     secondary:
       "border border-[var(--line-strong)] bg-[var(--card)] text-[var(--ink)] hover:bg-[var(--card-muted)]",
     ghost: "bg-transparent text-[var(--ink-2)] hover:bg-[var(--card-muted)] hover:text-[var(--ink)]",
-    danger: "bg-[var(--crimson)] text-white hover:opacity-90",
+    danger: "bg-[var(--crimson-btn)] text-white hover:opacity-90",
   };
   const sizeStyles = size === "sm" ? "px-3 py-1.5 text-[13px]" : "px-4 py-2 text-[14px]";
 

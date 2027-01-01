@@ -412,3 +412,20 @@
   1. `BankConsolePage` initially queried `/radar/state` (404) instead of `/rings?limit=50`; fixed the endpoint so the `"What bank_0 can see"` dark `Stage` renders live cross-bank rings touching `bank_0`, and fixed singular/plural `"1 advisory"`.
   2. `DataPage` `"Inter-Bank vs Intra-Bank Edges"` chart had raw 7-digit Y-axis labels (`6000000`); added `tickFormatter` (`M`/`k`) for clean tabular axis labels.
 - **Gate UI-6:** `scripts/check_ui_tokens.py --strict-all` PASSED across 100% of `frontend/src/`, `npm run build` PASSED, `scripts/capture_ui6.mjs` PASSED (0 console/page errors).
+
+---
+
+## UI-7: Polish and Regression
+
+### Plan
+1. Run an `@axe-core/playwright` accessibility audit across all 11 routes (`/`, `/radar`, `/rings/:id`, `/benchmark`, `/privacy`, `/data`, `/training`, `/banks/bank_0`, `/audit`, `/settings`, `/design`) in both light and dark themes, plus 1280×720 responsiveness, `prefers-reduced-motion: reduce`, and keyboard navigation (`Ctrl+K` / `Escape`).
+2. Fix any WCAG AA contrast, focusability, label, or canvas mount edge cases discovered.
+3. Re-run all earlier gates (`check_ui_tokens.py --strict-all`, `npm run build`, `test_ui3_stage.mjs`, `e2e_playwright.mjs`, `pytest tests`), commit, tag `ui-7-passed`, and push.
+
+### Result (UI-7)
+- **Status:** PASSED (2027-01-01)
+- **Files updated:** `frontend/src/styles/tokens.css`, `frontend/src/components/{Layout.tsx,ui/Button.tsx,ui/Badges.tsx,ui/Card.tsx,ui/Controls.tsx,ui/DataTable.tsx,stage/NetworkCanvas.tsx}`, `frontend/src/pages/{OverviewPage,BenchmarkPage,RadarPage,RingCasePage,BankConsolePage,PrivacyPage,DataPage}.tsx`, `frontend/package.json`, `scripts/{test_ui7_regression.mjs,e2e_playwright.mjs}`.
+- **Critique & fixes:**
+  1. `axe-core` flagged WCAG AA contrast on `--ink-3`, light `--teal`/`--crimson`/`--accent` badge text, and dark `--action-bg` (`#f2552c` / `#d94119` < 4.5:1); added high-contrast `*-ink` and `*-btn` tokens in `tokens.css` (`--action-bg: #d03c14` dark, `--teal-ink: #096b60`, `--crimson-ink: #b91c36`) achieving **0 serious/critical violations** across all 22 route×theme checks.
+  2. Added `tabIndex={0}` on scrollable tables/timelines, `aria-label` on `DataTable` row checkboxes, `sr-only` matching text on the `⌘K` Command Palette trigger, and a zero-dimension guard in `NetworkCanvas.tsx` before `ctx.drawImage(offscreen, 0, 0)`.
+- **Gate UI-7:** `check_ui_tokens.py --strict-all` PASSED, `npm run build` PASSED, `test_ui7_regression.mjs` PASSED (**0 serious/critical axe-core violations** across 11 routes × 2 themes, 0 overflow at 1280×720, reduced-motion + keyboard nav OK), `test_ui3_stage.mjs` measured **60 FPS** (1k nodes / 5k edges), `e2e_playwright.mjs` PASSED (0 console errors), `pytest tests` **32 passed**.

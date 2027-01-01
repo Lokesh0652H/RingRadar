@@ -74,7 +74,7 @@ export function DataTable<T>({
       ) : rows.length === 0 ? (
         <>{empty}</>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-[var(--line)]">
+        <div tabIndex={0} className="overflow-x-auto rounded-2xl border border-[var(--line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
           <table className="w-full border-collapse text-left text-[13px]">
             <thead className="sticky top-0 bg-[var(--card-muted)] text-[12px] font-semibold text-[var(--ink-2)]">
               <tr className="border-b border-[var(--line)]">
@@ -108,6 +108,7 @@ export function DataTable<T>({
                         <input
                           type="checkbox"
                           checked={checked}
+                          aria-label={`Select row ${key}`}
                           onChange={() => onToggleSelect?.(key)}
                           className="h-4 w-4 accent-[var(--accent)]"
                         />

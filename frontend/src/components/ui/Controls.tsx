@@ -254,7 +254,7 @@ export function Skeleton({ className = "h-24 w-full" }: { className?: string }) 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const msg = error instanceof Error ? error.message : String(error);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-[var(--crimson)]/40 bg-[var(--crimson-soft)] p-4 text-[13px] text-[var(--crimson)]">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-[var(--crimson)]/40 bg-[var(--crimson-soft)] p-4 text-[13px] text-[var(--crimson-ink)]">
       <div className="flex items-center gap-2">
         <AlertCircle className="h-4 w-4 shrink-0" />
         <span>{msg}</span>

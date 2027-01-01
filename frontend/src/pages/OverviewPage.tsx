@@ -211,7 +211,7 @@ export function OverviewPage() {
       key: "lat",
       header: "Latency",
       align: "right",
-      render: (r) => <span className="font-mono text-[var(--teal)]">{r.latency_ms.toFixed(1)} ms</span>,
+      render: (r) => <span className="font-mono text-[var(--teal-ink)]">{r.latency_ms.toFixed(1)} ms</span>,
     },
     {
       key: "status",

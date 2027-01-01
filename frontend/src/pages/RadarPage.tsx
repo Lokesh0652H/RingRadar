@@ -287,7 +287,7 @@ export function RadarPage() {
           </div>
           <div>
             <span className="text-[var(--ink-2)]">Latency p50 / p95 / p99: </span>
-            <span className="font-mono font-bold tabular-nums text-[var(--teal)]">
+            <span className="font-mono font-bold tabular-nums text-[var(--teal-ink)]">
               {st.latency_ms.p50.toFixed(1)} / {st.latency_ms.p95.toFixed(1)} / {st.latency_ms.p99.toFixed(1)} ms
             </span>
           </div>

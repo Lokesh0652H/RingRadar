@@ -153,7 +153,7 @@ export function Stage({
             <button
               type="button"
               onClick={playHops}
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 py-0.5 font-semibold text-white"
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-btn)] px-2.5 py-0.5 font-semibold text-white"
             >
               <Play className="h-3 w-3" /> Play hops
             </button>

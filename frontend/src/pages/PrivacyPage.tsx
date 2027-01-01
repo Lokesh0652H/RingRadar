@@ -229,19 +229,19 @@ export function PrivacyPage() {
       <Card title="Boundary Exchange Pipeline" subtitle="Zero raw data crosses the consortium boundary">
         <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-5">
           <div className="rounded-xl border border-[var(--line)] bg-[var(--card-muted)] p-3.5 text-center">
-            <div className="text-xs font-semibold text-[var(--ink-2)]">1. Bank Enclave</div>
+            <div className="text-[12px] font-semibold text-[var(--ink-2)]">1. Bank Enclave</div>
             <div className="mt-1 text-sm font-bold text-[var(--ink)]">Local Graph + GNN</div>
           </div>
           <div className="text-center font-mono text-sm text-[var(--ink-3)]">→</div>
           <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-3.5 text-center">
-            <div className="text-xs font-semibold text-[var(--accent)]">2. DP Mechanism</div>
+            <div className="text-[12px] font-semibold text-[var(--accent-ink)]">2. DP Mechanism</div>
             <div className="mt-1 text-sm font-bold text-[var(--ink)]">
               L2 Clip + Gaussian Noise ({activeRow ? formatEps(activeRow.epsilon) : "ε"})
             </div>
           </div>
           <div className="text-center font-mono text-sm text-[var(--ink-3)]">→</div>
           <div className="rounded-xl border border-[var(--teal)]/30 bg-[var(--teal-soft)] p-3.5 text-center">
-            <div className="text-xs font-semibold text-[var(--teal)]">3. Coordinator</div>
+            <div className="text-[12px] font-semibold text-[var(--teal-ink)]">3. Coordinator</div>
             <div className="mt-1 text-sm font-bold text-[var(--ink)]">Cross-Bank Scoring</div>
           </div>
         </div>
