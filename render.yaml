@@ -3,7 +3,7 @@ services:
     name: ringradar-backend
     runtime: docker
     dockerfilePath: ./Dockerfile.render
-    plan: standard
+    plan: free
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
