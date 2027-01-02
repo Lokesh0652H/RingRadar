@@ -59,9 +59,10 @@ def ensure_compact_dataset() -> None:
 
     (raw_dir / "MANIFEST.json").write_text(json.dumps({"dataset": "HI-Small", "files": files_meta}, indent=2))
 
+    from ml.config import load_config
     from ml.data.prepare import prepare_all
 
-    prepare_all(dataset="HI-Small", num_banks=4)
+    prepare_all(load_config())
     gc.collect()
 
 
